@@ -7,7 +7,7 @@ export const STORAGE_KEYS = {
     PRESET: 'heliot_saved_preset',
     LANG: 'heliot_lang',
     KEYBINDS: 'heliot_keybinds',
-    FREESOUND_TOKEN: 'heliot_freesound_token'
+    UI_PREFS: 'heliot_ui_prefs'
 };
 
 export const DEFAULT_KEYBINDS = {
@@ -38,9 +38,16 @@ export const state = {
     sound: 'guitar',
     bpm: 128,
     structure: 'A-B',
+    sectionMode: 'auto',
     barCount: 4,
     rollZoom: 1,
     rhythmPreset: '',
+    layers: {
+        octDown: false,
+        harmony3rd: false,
+        bass808Drop: false
+    },
+    derivedHarmony: [],
     tone: DEFAULT_KNOBS.tone,
     humanize: DEFAULT_KNOBS.humanize,
     density: DEFAULT_KNOBS.density,
@@ -56,6 +63,10 @@ export const state = {
     baseMelody: [],
     selectedNoteIds: [],
     keybinds: { ...DEFAULT_KEYBINDS },
+    uiPrefs: {
+        introAnim: true,
+        lightMode: false
+    },
     isPlaying: false
 };
 

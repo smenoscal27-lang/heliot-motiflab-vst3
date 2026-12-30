@@ -25,21 +25,77 @@ export const SCALES = {
     blues:             [0, 3, 5, 6, 7, 10]
 };
 
+// Circular urban progressions from Guía Maestra (i-VI-III-VII, VI-VII-i, i-VII-VI-V, i-iv)
+export const CIRCULAR_PROGRESSIONS = {
+    epic_reggaeton: [0, 5, 2, 6], // i - VI - III - VII
+    hypnotic_loop:  [5, 6, 0, 0], // VI - VII - i - i
+    andaluz:        [0, 6, 5, 4], // i - VII - VI - V
+    dark_two_chord: [0, 3, 0, 3]  // i - iv - i - iv
+};
+
+// Section Profiles (Module 4: Contrast Rule between Verse, Pre-Chorus, Chorus, etc.)
+export const SECTION_PROFILES = {
+    intro:      { registerOffset: -2, spanLimit: 7,  densityMul: 0.55, monotoneBias: 0.30, sustainMul: 1.15, ascendingBias: false, cadenceBreath: true  },
+    verse:      { registerOffset: -5, spanLimit: 7,  densityMul: 1.16, monotoneBias: 0.58, sustainMul: 0.85, ascendingBias: false, cadenceBreath: false },
+    prechorus:  { registerOffset:  1, spanLimit: 9,  densityMul: 0.65, monotoneBias: 0.14, sustainMul: 1.35, ascendingBias: true,  cadenceBreath: true  },
+    chorus:     { registerOffset:  4, spanLimit: 12, densityMul: 0.92, monotoneBias: 0.22, sustainMul: 1.00, ascendingBias: false, cadenceBreath: true  },
+    postchorus: { registerOffset:  2, spanLimit: 7,  densityMul: 0.84, monotoneBias: 0.45, sustainMul: 0.84, ascendingBias: false, cadenceBreath: false }
+};
+
+export function resolveSectionForBar(barIdx, totalBars, sectionMode = 'auto') {
+    if (sectionMode && sectionMode !== 'auto' && SECTION_PROFILES[sectionMode]) {
+        return sectionMode;
+    }
+    if (totalBars <= 4) return 'chorus';
+    if (totalBars <= 8) return barIdx < 4 ? 'verse' : 'chorus';
+    if (totalBars <= 12) return barIdx < 4 ? 'verse' : (barIdx < 8 ? 'prechorus' : 'chorus');
+    if (totalBars <= 16) {
+        if (barIdx < 4) return 'intro';
+        if (barIdx < 8) return 'verse';
+        if (barIdx < 12) return 'prechorus';
+        return 'chorus';
+    }
+    if (barIdx < 4) return 'intro';
+    if (barIdx < 12) return 'verse';
+    if (barIdx < 16) return 'prechorus';
+    if (barIdx < 20) return 'chorus';
+    return 'postchorus';
+}
+
+// 16-semiquaver Urban Rhythm Grammar (Modules 3 & 13)
+function grid16ToSteps(bits) {
+    const out = [];
+    for (let i = 0; i < Math.min(16, bits.length); i++) {
+        if (bits[i]) out.push(Number((i * 0.25).toFixed(4)));
+    }
+    return out;
+}
+
+export const URBAN_GRAMMAR_16 = {
+    dembow_hook:          grid16ToSteps([1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0]),
+    syncopated_anacrusis: grid16ToSteps([0,0,1,0, 1,0,0,1, 0,1,0,0, 1,0,0,0]),
+    verse_chanteo:        grid16ToSteps([1,0,1,1, 0,1,0,1, 1,0,1,0, 1,0,0,0]),
+    prechorus_space:      grid16ToSteps([1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0]),
+    postchorus_hypnotic:  grid16ToSteps([1,0,1,0, 0,1,0,0, 1,0,1,0, 0,1,0,0]),
+    staccato_silence:     grid16ToSteps([1,0,0,1, 0,0,1,0, 0,0,0,0, 1,0,1,0]),
+    triplet_flow:         [0, 0.6667, 1.3333, 2.0, 2.3333, 2.6667, 3.25]
+};
+
 // Vibe-driven harmonic, rhythmic & expressive profiles (replaces Genre lock-in)
 export const VIBE_PROFILES = {
     nostalgic: {
         bpm: 96,
         sound: 'guitar',
         swing: 0.08,
-        register: [58, 74],
+        register: [58, 72],
         velBase: 0.78,
         gateFactor: 0.90,
         use7ths: true,
         use9ths: false,
         progs4: [
-            [0, 5, 3, 4],
+            CIRCULAR_PROGRESSIONS.epic_reggaeton, // i - VI - III - VII
             [5, 3, 0, 4],
-            [0, 3, 1, { deg: 4, quality: '7' }],
+            CIRCULAR_PROGRESSIONS.hypnotic_loop,  // VI - VII - i - i
             [1, 4, 0, 5]
         ],
         rhythms: [
@@ -52,16 +108,16 @@ export const VIBE_PROFILES = {
         bpm: 138,
         sound: 'bell',
         swing: 0.02,
-        register: [55, 69],
+        register: [55, 67],
         velBase: 0.80,
         gateFactor: 0.84,
         use7ths: false,
         use9ths: false,
         progs4: [
+            CIRCULAR_PROGRESSIONS.dark_two_chord, // i - iv - i - iv
+            CIRCULAR_PROGRESSIONS.andaluz,        // i - VII - VI - V
             [0, 5, 0, 6],
-            [0, 1, 0, { deg: 4, quality: '7' }],
-            [0, 3, 5, { deg: 4, quality: 'sus4' }],
-            [0, 6, 5, 4]
+            [0, 1, 0, 4]
         ],
         rhythms: [
             [0, 0.75, 1.5, 2.75, 3.5],
@@ -73,15 +129,15 @@ export const VIBE_PROFILES = {
         bpm: 108,
         sound: 'pluck',
         swing: 0.16,
-        register: [59, 75],
+        register: [59, 73],
         velBase: 0.82,
         gateFactor: 0.76,
         use7ths: false,
         use9ths: true,
         progs4: [
+            CIRCULAR_PROGRESSIONS.epic_reggaeton,
+            CIRCULAR_PROGRESSIONS.hypnotic_loop,
             [0, 3, 4, 3],
-            [0, 5, 6, 4],
-            [5, 0, 3, 4],
             [0, 4, 5, 3]
         ],
         rhythms: [
@@ -102,7 +158,7 @@ export const VIBE_PROFILES = {
         progs4: [
             [1, 4, 0, 5],
             [3, 4, 2, 5],
-            [0, 5, 3, { deg: 3, quality: 'min' }],
+            [0, 5, 3, 4],
             [3, 2, 1, 0]
         ],
         rhythms: [
@@ -121,9 +177,9 @@ export const VIBE_PROFILES = {
         use7ths: false,
         use9ths: false,
         progs4: [
-            [0, 3, 0, { deg: 4, quality: '7' }],
+            [0, 3, 0, 4],
             [0, 1, 0, 1],
-            [0, 6, 5, { deg: 4, quality: '7' }],
+            [0, 6, 5, 4],
             [0, 3, 6, 2]
         ],
         rhythms: [
@@ -138,19 +194,19 @@ export const VIBE_PROFILES = {
 export const RHYTHM_PRESETS = {
     fl_trap_hh_roll: {
         name: 'Trap Roll 1/16T',
-        steps: [0, 0.5, 1.0, 1.1667, 1.3333, 1.5, 2.25, 2.75, 3.5],
-        durs:  [0.28, 0.24, 0.14, 0.14, 0.14, 0.35, 0.24, 0.28, 0.26],
-        vels:  [0.92, 0.68, 0.80, 0.66, 0.74, 0.88, 0.72, 0.90, 0.78],
-        gate: 0.74,
+        steps: [0, 0.5, 1.0, 1.3333, 1.6667, 2.0, 2.5, 3.0, 3.5],
+        durs:  [0.36, 0.36, 0.25, 0.25, 0.25, 0.38, 0.36, 0.36, 0.32],
+        vels:  [0.92, 0.72, 0.84, 0.68, 0.76, 0.88, 0.74, 0.86, 0.76],
+        gate: 0.78,
         swing: 0.00
     },
     fl_drill_glide: {
         name: 'Drill Bounce',
-        steps: [0, 0.75, 1.5, 2.5, 3.25, 3.625],
-        durs:  [0.42, 0.38, 0.45, 0.32, 0.28, 0.24],
-        vels:  [0.94, 0.78, 0.90, 0.76, 0.86, 0.68],
-        gate: 0.70,
-        swing: 0.04,
+        steps: [0, 0.75, 1.5, 2.25, 3.0, 3.5],
+        durs:  [0.48, 0.48, 0.48, 0.44, 0.36, 0.32],
+        vels:  [0.94, 0.78, 0.90, 0.76, 0.86, 0.70],
+        gate: 0.74,
+        swing: 0.00,
         octaveDropOnEnd: true
     },
     fl_reggaeton_332: {
@@ -380,29 +436,30 @@ export function scalePCs(key, scale) {
 }
 
 // Pure Voicing Transformer: triad_inversion | drop2_9th | open_5th | sus2_add9
-export function applyVoicing(midiNotes, voicing = null) {
+export function applyVoicing(midiNotes, voicing = null, key = null, scale = null) {
     if (!voicing || !Array.isArray(midiNotes) || midiNotes.length < 2) return midiNotes;
     const sorted = [...midiNotes].sort((a, b) => a - b);
+    const snapFn = (m) => (key && scale ? snapMidiToScale(m, key, scale, MIN_MIDI, MAX_MIDI) : clamp(m, MIN_MIDI, MAX_MIDI));
 
     if (voicing === 'triad_inversion') {
         const inv = [...sorted.slice(1), sorted[0] + 12];
-        return inv.map(n => clamp(n, MIN_MIDI, MAX_MIDI));
+        return inv.map(snapFn);
     }
     if (voicing === 'drop2_9th') {
-        const with9 = sorted.length >= 4 ? sorted : [...sorted, sorted[0] + 14];
+        const with9 = sorted.length >= 4 ? sorted : [...sorted, snapFn(sorted[0] + 14)];
         const idx2 = with9.length - 2;
         const dropped = with9.map((n, i) => (i === idx2 ? n - 12 : n)).sort((a, b) => a - b);
-        return [...new Set(dropped.map(n => clamp(n, MIN_MIDI, MAX_MIDI)))];
+        return [...new Set(dropped.map(snapFn))];
     }
     if (voicing === 'open_5th') {
         const root = sorted[0];
-        const fifth = sorted.find(n => (n - root) % 12 === 7) ?? (root + 7);
+        const fifth = sorted.find(n => (n - root) % 12 === 7) ?? snapFn(root + 7);
         return [root, fifth, clamp(root + 12, MIN_MIDI, MAX_MIDI)];
     }
     if (voicing === 'sus2_add9') {
         const root = sorted[0];
-        const fifth = sorted.find(n => (n - root) % 12 === 7) ?? (root + 7);
-        return [root, root + 2, fifth, clamp(root + 14, MIN_MIDI, MAX_MIDI)];
+        const fifth = sorted.find(n => (n - root) % 12 === 7) ?? snapFn(root + 7);
+        return [...new Set([root, snapFn(root + 2), fifth, clamp(snapFn(root + 14), MIN_MIDI, MAX_MIDI)])];
     }
     return sorted;
 }
@@ -479,11 +536,11 @@ export function buildChord(degreeSpec, key, scale, vibeOrLegacy = 'nostalgic', v
         ext = '7';
     }
     if (profile.use9ths && !voicing) {
-        rawNotes.push(n1 + 14);
+        rawNotes.push(noteAt(1) + 12);
         ext = isMinor ? '9' : 'maj9';
     }
 
-    const midiNotes = applyVoicing(rawNotes, voicing).map(n => clamp(n, MIN_MIDI, MAX_MIDI));
+    const midiNotes = applyVoicing(rawNotes, voicing, key, scale).map(n => clamp(n, MIN_MIDI, MAX_MIDI));
     const qual = isMinor ? 'm' : (third === 4 ? '' : 'dim');
     const roman = (isMinor ? ROMANS_MIN[deg % 7] : ROMANS_MAJ[deg % 7]) + (ext === 'maj9' ? '9' : ext);
 
@@ -496,7 +553,7 @@ export function buildChord(degreeSpec, key, scale, vibeOrLegacy = 'nostalgic', v
     };
 }
 
-export function parseChordString(str, voicing = null) {
+export function parseChordString(str, voicing = null, key = null, scale = null) {
     const clean = str.trim();
     const m = clean.match(/^([A-Ga-g][#b]?)(7sus4|maj9|maj7|m9|m7|m6|min|dim|aug|sus4|sus2|add9|add2|13|9|7|6|5|m)?$/i);
     if (!m) return null;
@@ -526,7 +583,7 @@ export function parseChordString(str, voicing = null) {
         if (q === '13') rawNotes.push(n1 + 21);
     }
 
-    const midiNotes = applyVoicing(rawNotes, voicing).map(n => clamp(n, MIN_MIDI, MAX_MIDI));
+    const midiNotes = applyVoicing(rawNotes, voicing, key, scale).map(n => clamp(n, MIN_MIDI, MAX_MIDI));
     return {
         label: clean,
         roman: 'USR',
@@ -539,7 +596,40 @@ export function parseChordString(str, voicing = null) {
 // ================================================================
 // HARMONIC ANALYSIS & LOCAL MODULATION HELPERS (Music Theory Core)
 // ================================================================
+function buildStrictScalePool(key, scale, regMin = MIN_MIDI, regMax = MAX_MIDI) {
+    const pcs = new Set(scalePCs(key, scale));
+    const pool = [];
+    for (let m = regMin; m <= regMax; m++) {
+        if (pcs.has(((m % 12) + 12) % 12)) pool.push(m);
+    }
+    if (!pool.length) {
+        for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+            if (pcs.has(((m % 12) + 12) % 12)) pool.push(m);
+        }
+    }
+    return pool;
+}
+
+export function snapMidiToScale(midi, key, scale, regMin = MIN_MIDI, regMax = MAX_MIDI) {
+    const pool = buildStrictScalePool(key, scale, regMin, regMax);
+    if (!pool.length) return clamp(midi, MIN_MIDI, MAX_MIDI);
+    return pool.reduce((best, m) => Math.abs(m - midi) < Math.abs(best - midi) ? m : best, pool[0]);
+}
+
+export function enforceScaleOnMelody(melody, key, scale) {
+    const pcs = new Set(scalePCs(key, scale));
+    const fullPool = buildStrictScalePool(key, scale, MIN_MIDI, MAX_MIDI);
+    if (!fullPool.length) return melody || [];
+    return (melody || []).map(n => {
+        const pc = ((n.midi % 12) + 12) % 12;
+        if (pcs.has(pc)) return n;
+        const snapped = fullPool.reduce((best, m) => Math.abs(m - n.midi) < Math.abs(best - n.midi) ? m : best, fullPool[0]);
+        return { ...n, midi: snapped };
+    });
+}
+
 function analyzeBarHarmony(chord, nextChord, homePCs, regMin, regMax) {
+    const homeSet = new Set(homePCs);
     const chordPCs = [...new Set((chord?.midiNotes || []).map(m => ((m % 12) + 12) % 12))];
     const rootPC = chord?.rootMidi !== undefined
         ? ((chord.rootMidi % 12) + 12) % 12
@@ -550,38 +640,14 @@ function analyzeBarHarmony(chord, nextChord, homePCs, regMin, regMax) {
     const hasMaj3 = chordPCs.includes((rootPC + 4) % 12);
     const thirdPC = hasMin3 ? (rootPC + 3) % 12 : (hasMaj3 ? (rootPC + 4) % 12 : null);
 
-    // Check if this chord borrows outside home scale (temporary modulation / secondary dominant)
-    const outsideTones = chordPCs.filter(pc => !homePCs.includes(pc));
-    let localPCs;
-    if (outsideTones.length === 0) {
-        localPCs = homePCs;
-    } else {
-        // Build temporary local tonal center on the chord: chord tones + non-clashing home scale tones
-        const clashSet = new Set();
-        chordPCs.forEach(pc => {
-            clashSet.add((pc + 1) % 12);
-            clashSet.add((pc + 11) % 12);
-        });
-        const merged = new Set(chordPCs);
-        homePCs.forEach(pc => {
-            if (!clashSet.has(pc)) merged.add(pc);
-        });
-        // Add diatonic 9th / 11th / 6th relative to chord if sparse
-        if (merged.size < 5) {
-            merged.add((rootPC + 2) % 12);
-            merged.add((rootPC + 5) % 12);
-            merged.add((rootPC + (hasMin3 ? 8 : 9)) % 12);
-        }
-        localPCs = [...merged].sort((a, b) => a - b);
-    }
-
+    // Strictly anchor all generated melody pitches within the selected Scale (homePCs)
     const scalePool = [];
     for (let m = regMin; m <= regMax; m++) {
-        if (localPCs.includes(m % 12)) scalePool.push(m);
+        if (homeSet.has(m % 12)) scalePool.push(m);
     }
     if (!scalePool.length) {
         for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
-            if (homePCs.includes(m % 12)) scalePool.push(m);
+            if (homeSet.has(m % 12)) scalePool.push(m);
         }
     }
 
@@ -598,7 +664,7 @@ function analyzeBarHarmony(chord, nextChord, homePCs, regMin, regMax) {
         rootPC,
         thirdPC,
         chordPCs,
-        localPCs,
+        localPCs: homePCs,
         scalePool,
         chordPool: chordPool.length ? chordPool : scalePool,
         colorPool: colorPool.length ? colorPool : (chordPool.length ? chordPool : scalePool),
@@ -667,10 +733,11 @@ export function generateContourMelody(chords, params, createId = defaultIdGen) {
                 const anchor = prevMidi
                     ? closestInPool(harm.chordPool, prevMidi, 5)
                     : harm.chordPool[Math.floor(harm.chordPool.length / 2)];
-                midi = idx % 3 === 1 ? clamp(anchor - 1, MIN_MIDI, MAX_MIDI) : anchor;
+                midi = idx % 3 === 1 ? stepInPool(harm.scalePool, anchor, -1, 1) : anchor;
             } else if (contour === 'blue_note_bend') {
                 if (idx === 2 && barIdx % 2 === 1) {
-                    const blueMidi = harm.scalePool.find(m => m % 12 === bluePc) || (60 + bluePc);
+                    const blueMidi = harm.scalePool.find(m => m % 12 === bluePc)
+                        ?? stepInPool(harm.scalePool, harm.chordPool[0] || 60, 1, 2);
                     midi = clamp(blueMidi, MIN_MIDI, MAX_MIDI);
                 } else {
                     const anchor = harm.chordPool[(barIdx + idx) % harm.chordPool.length];
@@ -700,7 +767,7 @@ export function generateContourMelody(chords, params, createId = defaultIdGen) {
         });
     });
 
-    return out;
+    return enforceScaleOnMelody(out, params.key, params.scale);
 }
 
 // ================================================================
@@ -708,48 +775,55 @@ export function generateContourMelody(chords, params, createId = defaultIdGen) {
 // ================================================================
 export function makeBarNotes(chord, rhythm, barIdx, template, params, createId = defaultIdGen, ctx = {}) {
     const profile = VIBE_PROFILES[params.vibe] || VIBE_PROFILES.nostalgic;
-    const [regMin, regMax] = profile.register;
+    const secName = ctx.section || resolveSectionForBar(barIdx, ctx.totalBars || 4, params.sectionMode);
+    const sec = SECTION_PROFILES[secName] || SECTION_PROFILES.chorus;
+
+    // Cantable urban range constraint: Fifth (7 st) up to Octave (12 st), shifted by section contrast
+    const baseMid = Math.round((profile.register[0] + profile.register[1]) / 2) + (sec.registerOffset || 0);
+    const halfSpan = Math.max(3, Math.floor((sec.spanLimit || 10) / 2));
+    const regMin = clamp(baseMid - halfSpan, MIN_MIDI, MAX_MIDI - 7);
+    const regMax = clamp(regMin + (sec.spanLimit || 10), regMin + 7, MAX_MIDI);
+
     const homePCs = scalePCs(params.key, params.scale);
     const totalBars = ctx.totalBars || 4;
     const nextChord = ctx.nextChord || chord;
     const harm = analyzeBarHarmony(chord, nextChord, homePCs, regMin, regMax);
     const out = [];
 
+    // Locate any natural minor-2nd semitone pair already inside the active scale (e.g. b2<->1 in Phrygian, b6<->5 in Minor)
+    const minor2ndTarget = harm.scalePool.find(m => harm.scalePool.includes(m + 1));
+
     const isCadenceBar = ((barIdx + 1) % 4 === 0) || barIdx === totalBars - 1;
     const isFinalBar = barIdx === totalBars - 1;
 
-    // Template motif transposition / harmonic adaptation (preserves motif rhythm & shape on new chords!)
+    // Template motif transposition / harmonic adaptation (preserves motif rhythm & cantable shape)
     if (template && template.length) {
         let prev = ctx.prevMidi ?? null;
-        let lastDir = ctx.lastDir ?? 1;
 
         template.forEach((t, idx) => {
             const isLastInBar = idx === template.length - 1;
             const isAnchor = (t.densityTier ?? 0) < 0.25 || t.relStep === 0 || Math.abs(t.relStep - 2) < 0.26;
-            const intervalFromPrev = t._interval ?? 0;
+            const intervalFromPrev = clamp(t._interval ?? 0, -7, 7);
 
             let targetMidi = prev !== null ? prev + intervalFromPrev : t.midi;
             if (isFinalBar && isLastInBar) {
                 const cadenceTones = harm.chordPool.filter(m => m % 12 === harm.rootPC || m % 12 === harm.thirdPC);
                 targetMidi = closestInPool(cadenceTones.length ? cadenceTones : harm.chordPool, targetMidi, 5);
             } else if (isAnchor) {
-                // Anchor onto chord 3rd/5th/7th/9th smoothly without huge random jumps
-                targetMidi = closestInPool(harm.colorPool, targetMidi, 6);
+                targetMidi = closestInPool(harm.colorPool, targetMidi, 5);
             } else {
-                // Weak beat: adapt onto local scale keeping melodic contour smooth
                 targetMidi = closestInPool(harm.scalePool, targetMidi, 4);
             }
 
-            if (prev !== null) lastDir = Math.sign(targetMidi - prev) || lastDir;
             prev = targetMidi;
 
-            const baseDur = t.baseDur ?? t.dur;
+            const baseDur = Number((clamp((t.baseDur ?? t.dur) * (sec.sustainMul || 1), 0.16, 1.85)).toFixed(4));
             const baseVel = t.baseVel ?? t.velocity;
             out.push({
                 id: createId(),
                 step: barIdx * 4 + t.relStep,
                 relStep: t.relStep,
-                midi: clamp(targetMidi, MIN_MIDI, MAX_MIDI),
+                midi: clamp(targetMidi, regMin, regMax),
                 dur: baseDur,
                 baseDur,
                 velocity: baseVel,
@@ -758,108 +832,116 @@ export function makeBarNotes(chord, rhythm, barIdx, template, params, createId =
                 jitTime: t.jitTime ?? ((Math.random() - 0.5) * 1.6),
                 jitVel: t.jitVel ?? ((Math.random() - 0.5) * 1.6),
                 densityTier: t.densityTier ?? 0,
+                section: secName,
                 _interval: idx === 0 ? 0 : (targetMidi - (out[out.length - 1]?.midi ?? targetMidi))
             });
         });
         return out;
     }
 
-    // Fresh bar composition with real counterpoint rules:
-    // Strong beats -> Chord tones (3rd/5th/7th/9th); Weak beats -> Passing / Neighbor / Escape / Anticipation
-    let prev = ctx.prevMidi ?? harm.colorPool[Math.floor(harm.colorPool.length * 0.45)];
+    // Fresh bar composition with Guía Maestra rules:
+    // Cantable 5th-to-Octave span, monotone flow on verses, ascending pre-chorus, minor-2nd tension on weak beats
+    let prev = ctx.prevMidi !== null && ctx.prevMidi !== undefined
+        ? closestInPool(harm.colorPool, ctx.prevMidi, 7)
+        : harm.colorPool[Math.floor(Math.random() * harm.colorPool.length)];
     let prevInterval = 0;
     const velBase = profile.velBase;
     const gateFactor = profile.gateFactor;
-
-    const sectionBias = ctx.sectionBias || 0; // +2 semitones lift on B section, 0 on A
+    const sectionBias = ctx.sectionBias || 0;
+    const barDir = Math.random() < 0.5 ? 1 : -1;
 
     rhythm.forEach((rs, idx) => {
         const isFirst = idx === 0;
         const isLast = idx === rhythm.length - 1;
         const isStrongBeat = Math.abs(rs % 1) < 0.01 || Math.abs(rs - 1.5) < 0.02;
+        const isOn16thGrid = Math.abs(rs * 4 - Math.round(rs * 4)) < 0.01;
         const nxt = rhythm[idx + 1] !== undefined ? rhythm[idx + 1] : 4;
         const gap = nxt - rs;
 
         let midi;
         if (isFirst) {
-            // Downbeat: anchor strongly to chord color tone (3rd/5th/7th/9th) with smooth voice leading
-            const desired = (prev ?? 64) + sectionBias;
-            midi = closestInPool(harm.colorPool, desired, 5);
+            const desired = (ctx.prevMidi !== null && ctx.prevMidi !== undefined)
+                ? ctx.prevMidi + sectionBias
+                : harm.colorPool[Math.floor(Math.random() * harm.colorPool.length)];
+            midi = closestInPool(harm.colorPool, desired, 6);
         } else if (isFinalBar && isLast) {
-            // Final cadence resolution: land smoothly on Tonic, minor 3rd, or low pedal tone
             const pedalOrTonic = harm.chordPool.filter(m => m % 12 === harm.rootPC || m % 12 === harm.thirdPC);
             const pool = pedalOrTonic.length ? pedalOrTonic : harm.chordPool;
             midi = (params.vibe === 'dark' || params.vibe === 'aggressive')
                 ? pool[0]
                 : closestInPool(pool, prev, 4);
         } else if (isCadenceBar && isLast && rs >= 2.75) {
-            // Anticipate / resolve toward the next bar's chord tone by step
-            const nextAnchor = closestInPool(harm.nextPool, prev, 4);
-            const stepDir = nextAnchor > prev ? 1 : (nextAnchor < prev ? -1 : 0);
-            midi = stepDir !== 0 ? stepInPool(harm.scalePool, nextAnchor, -stepDir, 1) : nextAnchor;
+            if (sec.ascendingBias) {
+                midi = harm.scalePool[Math.max(0, harm.scalePool.length - 1)];
+            } else {
+                const nextAnchor = closestInPool(harm.nextPool, prev, 4);
+                const stepDir = nextAnchor > prev ? 1 : (nextAnchor < prev ? -1 : 0);
+                midi = stepDir !== 0 ? stepInPool(harm.scalePool, nextAnchor, -stepDir, 1) : nextAnchor;
+            }
         } else if (Math.abs(prevInterval) >= 5) {
-            // Law of leap-and-fill: resolve any leap >= 5 semitones by contrary stepwise motion
             const fillDir = prevInterval > 0 ? -1 : 1;
             midi = stepInPool(harm.scalePool, prev, fillDir, 1);
+        } else if (Math.random() < (sec.monotoneBias || 0) * 0.65 && !isLast) {
+            midi = closestInPool(harm.scalePool, prev, 0);
+        } else if (sec.ascendingBias) {
+            midi = stepInPool(harm.scalePool, prev, 1, 1);
         } else if (isStrongBeat) {
-            // Strong metric position -> Chord tone within singable range
-            const phraseDir = ((barIdx % 2 === 0 && idx <= 2) ? 1 : -1) * (Math.random() < 0.7 ? 1 : -1);
+            const phraseDir = ((barIdx % 2 === 0 ? barDir : -barDir)) * (Math.random() < 0.72 ? 1 : -1);
             const candidates = harm.chordPool.filter(m => Math.abs(m - prev) <= 7);
             const pool = candidates.length ? candidates : harm.chordPool;
             const directional = pool.filter(m => (m - prev) * phraseDir > 0);
             midi = directional.length
-                ? closestInPool(directional, prev + phraseDir * 3)
-                : closestInPool(pool, prev, 5);
+                ? closestInPool(directional, prev + phraseDir * 3, 5)
+                : pool[Math.floor(Math.random() * pool.length)];
         } else {
-            // Weak beat: Urban chromatic enclosure / half-step tension OR Passing / Neighbor / Anticipation
             const roll = Math.random();
             const urbanMood = params.vibe === 'dark' || params.vibe === 'aggressive' || params.vibe === 'nostalgic';
-            if (isLast && rs >= 3.0 && roll < 0.40) {
+            if (isLast && rs >= 3.0 && roll < 0.35) {
                 midi = closestInPool(harm.nextPool, prev, 3);
-            } else if (urbanMood && roll < 0.62) {
-                // Controlled chromatic half-step approach / b2 or b6 tension resolving onto chord tone
-                const anchor = closestInPool(harm.chordPool, prev, 5);
-                midi = clamp(anchor + (Math.random() < 0.6 ? 1 : -1), MIN_MIDI, MAX_MIDI);
-            } else if (roll < 0.80) {
-                const archDir = (barIdx % 4 < 2) ? 1 : -1;
+            } else if (urbanMood && minor2ndTarget !== undefined && roll < 0.56) {
+                midi = Math.abs(prev - minor2ndTarget) <= 5
+                    ? (prev === minor2ndTarget ? minor2ndTarget + 1 : minor2ndTarget)
+                    : stepInPool(harm.scalePool, prev, -1, 1);
+            } else if (roll < 0.82) {
+                const archDir = (barIdx % 4 < 2 ? barDir : -barDir);
                 midi = stepInPool(harm.scalePool, prev, archDir, 1);
-            } else if (roll < 0.92) {
-                const dir = Math.random() < 0.5 ? 1 : -1;
-                midi = stepInPool(harm.scalePool, prev, dir, 1);
             } else {
                 midi = closestInPool(harm.chordPool, prev, 4);
             }
         }
 
+        midi = clamp(midi, regMin, regMax);
         prevInterval = midi - prev;
         prev = midi;
 
-        const baseDur = clamp(gap * gateFactor, 0.22, 1.75);
+        const baseDur = Number(clamp(gap * gateFactor * (sec.sustainMul || 1), 0.18, 1.85).toFixed(4));
         const metricBoost = isFirst ? 0.09 : (isStrongBeat ? 0.02 : -0.06);
         const baseVel = clamp(velBase + metricBoost, 0.35, 0.96);
         const tier = isFirst ? 0 : (isStrongBeat ? clamp(0.16 + idx * 0.08, 0.16, 0.42) : clamp(0.32 + idx * 0.08, 0.32, 0.62));
+        const isDownbeat = Math.abs(rs % 1) < 0.01;
 
         out.push({
             id: createId(),
             step: barIdx * 4 + rs,
             relStep: rs,
-            midi: clamp(midi, MIN_MIDI, MAX_MIDI),
+            midi,
             dur: baseDur,
             baseDur,
             velocity: baseVel,
             baseVel,
             offset: 0,
-            jitTime: (Math.random() - 0.5) * 1.6,
-            jitVel: (Math.random() - 0.5) * 1.6,
+            jitTime: isDownbeat ? 0 : (Math.random() - 0.5) * 0.5,
+            jitVel: (Math.random() - 0.5) * 1.4,
             densityTier: Number(tier.toFixed(2)),
+            section: secName,
             _interval: idx === 0 ? 0 : prevInterval
         });
 
-        // Melodic passing/neighbor ornament when there is rhythmic space
-        if (gap >= 0.9 && !isFinalBar) {
+        // Only insert 16th-aligned passing ornaments when source onset is strictly on the 16th grid
+        if (isOn16thGrid && gap >= 1.0 && !isFinalBar && secName !== 'prechorus') {
             const subOffset = gap >= 1.5 ? 0.5 : 0.25;
-            const ornRel = Number((rs + subOffset).toFixed(3));
-            if (ornRel < 3.88) {
+            const ornRel = Number((Math.round((rs + subOffset) * 4) / 4).toFixed(4));
+            if (ornRel < 3.76 && !rhythm.some(r => Math.abs(r - ornRel) < 0.05)) {
                 const nextAnchor = closestInPool(harm.chordPool, prev, 4);
                 const dir = nextAnchor >= prev ? 1 : -1;
                 const ornMidi = stepInPool(harm.scalePool, prev, dir, 1);
@@ -869,15 +951,16 @@ export function makeBarNotes(chord, rhythm, barIdx, template, params, createId =
                     id: createId(),
                     step: barIdx * 4 + ornRel,
                     relStep: ornRel,
-                    midi: clamp(ornMidi, MIN_MIDI, MAX_MIDI),
+                    midi: clamp(ornMidi, regMin, regMax),
                     dur: ornDur,
                     baseDur: ornDur,
                     velocity: ornVel,
                     baseVel: ornVel,
                     offset: 0,
-                    jitTime: (Math.random() - 0.5) * 1.6,
-                    jitVel: (Math.random() - 0.5) * 1.6,
+                    jitTime: (Math.random() - 0.5) * 0.5,
+                    jitVel: (Math.random() - 0.5) * 1.4,
                     densityTier: Number((0.64 + (idx % 3) * 0.12).toFixed(2)),
+                    section: secName,
                     _interval: ornMidi - prev
                 });
                 prev = ornMidi;
@@ -889,41 +972,56 @@ export function makeBarNotes(chord, rhythm, barIdx, template, params, createId =
 }
 
 // ================================================================
-// RANDOM COHERENT URBAN RHYTHM & PITCH/RHYTHM SEPARATION
+// RANDOM COHERENT URBAN RHYTHM (Beat-Locked 16th / Triplet Grammar)
 // ================================================================
-export function generateRandomUrbanRhythm({ density = 60, space = 45, vibe = 'nostalgic' } = {}) {
-    const d = clamp(density, 0, 100) / 100;
-    const s = clamp(space, 0, 100) / 100;
-    const firstHalfPool = [
-        [0, 0.75, 1.5],
-        [0, 0.5, 1.5],
-        [0, 0.75, 1.25],
-        [0, 1.0, 1.5],
-        [0.5, 1.25, 1.75]
-    ];
-    const secondHalfPool = [
-        [2.0, 2.75, 3.5],
-        [2.25, 3.0, 3.5],
-        [2.0, 2.5, 3.25],
-        [2.5, 3.25],
-        [2.0, 3.0]
-    ];
+export function generateRandomUrbanRhythm({ density = 60, space = 45, vibe = 'nostalgic', section = null } = {}) {
+    const sec = section ? SECTION_PROFILES[section] : null;
+    const d = clamp(density * (sec?.densityMul ?? 1), 0, 100) / 100;
+    const s = clamp(space + (sec?.cadenceBreath ? 10 : 0), 0, 100) / 100;
 
-    const head = [...firstHalfPool[Math.floor(Math.random() * firstHalfPool.length)]];
-    const tail = [...secondHalfPool[Math.floor(Math.random() * secondHalfPool.length)]];
-    let steps = [...head, ...tail];
+    let steps = [];
+    if (section === 'prechorus') {
+        steps = Math.random() < 0.5 ? [...URBAN_GRAMMAR_16.prechorus_space] : [0, 1.5, 3.0];
+    } else if (section === 'postchorus') {
+        steps = Math.random() < 0.5 ? [...URBAN_GRAMMAR_16.postchorus_hypnotic] : [0, 0.75, 2.0, 2.75];
+    } else {
+        // Synthesize fresh beat-aligned random groove across beats 0, 1, 2, 3
+        const cells = d > 0.65
+            ? [[0], [0, 0.5], [0, 0.75], [0.5, 0.75], [0, 0.5, 0.75], [0.25, 0.75]]
+            : [[0], [0, 0.5], [0, 0.75], [0.5], [0.75]];
+        const tripletBeat = (vibe === 'dark' || vibe === 'aggressive' || d > 0.6) && Math.random() < 0.28
+            ? (Math.random() < 0.5 ? 1 : 2)
+            : -1;
 
-    // Add urban triplet/16th roll fill when density is moderate-high
-    if (d > 0.52 && Math.random() < 0.65) {
-        const anchor = Math.random() < 0.5 ? 1.0 : 2.75;
-        const stepDiv = Math.random() < 0.5 ? 0.1667 : 0.25;
-        steps.push(Number((anchor + stepDiv).toFixed(4)));
-        if (d > 0.74) steps.push(Number((anchor + stepDiv * 2).toFixed(4)));
+        for (let beat = 0; beat < 4; beat++) {
+            if (beat === tripletBeat) {
+                steps.push(beat, Number((beat + 0.3333).toFixed(4)), Number((beat + 0.6667).toFixed(4)));
+                continue;
+            }
+            if (beat === 0 && Math.random() < 0.85) {
+                // Anchor most phrases clearly on beat 1 or syncopated pickup
+                const c0 = Math.random() < 0.22 ? [0.5] : cells[Math.floor(Math.random() * Math.min(3, cells.length))];
+                c0.forEach(off => steps.push(Number((beat + off).toFixed(4))));
+                continue;
+            }
+            if (beat === 3 && s > 0.55) continue; // Space leaves breath before bar turnaround
+            if (Math.random() < 0.18 + s * 0.42) continue; // Strategic beat rest
+            const c = cells[Math.floor(Math.random() * cells.length)];
+            c.forEach(off => steps.push(Number((beat + off).toFixed(4))));
+        }
+        // Blend classic dembow/anacrusis grammar 25% of the time for iconic bounce
+        if (Math.random() < 0.25) {
+            const basePool = [
+                URBAN_GRAMMAR_16.dembow_hook,
+                URBAN_GRAMMAR_16.syncopated_anacrusis,
+                URBAN_GRAMMAR_16.staccato_silence
+            ];
+            steps = [...basePool[Math.floor(Math.random() * basePool.length)]];
+        }
     }
 
-    // Space knob creates real breath/rests by limiting tail onsets
-    const maxBeat = s > 0.75 ? 2.8 : (s > 0.52 ? 3.4 : 3.85);
-    steps = [...new Set(steps.filter(st => st >= 0 && st < maxBeat))].sort((a, b) => a - b);
+    const maxBeat = s > 0.75 ? 2.76 : (s > 0.52 ? 3.5 : 3.76);
+    steps = [...new Set(steps.filter(st => st >= 0 && st <= maxBeat))].sort((a, b) => a - b);
     if (!steps.length) steps = [0, 1.5];
 
     const minTarget = Math.max(2, Math.round(2 + d * 4));
@@ -932,10 +1030,11 @@ export function generateRandomUrbanRhythm({ density = 60, space = 45, vibe = 'no
         steps.splice(removeIdx, 1);
     }
 
-    const gate = vibe === 'dreamy' ? 0.90 : (vibe === 'bouncy' ? 0.74 : 0.80);
+    const sustainMul = sec?.sustainMul ?? 1;
+    const gate = clamp((vibe === 'dreamy' ? 0.90 : (vibe === 'bouncy' ? 0.74 : 0.80)) * sustainMul, 0.5, 0.96);
     const durs = steps.map((st, idx) => {
         const nxt = steps[idx + 1] !== undefined ? steps[idx + 1] : 4.0;
-        return Number(clamp((nxt - st) * gate, 0.14, 1.45).toFixed(4));
+        return Number(clamp((nxt - st) * gate, 0.14, 1.65).toFixed(4));
     });
     const vels = steps.map((st, idx) => {
         const isDown = Math.abs(st % 1) < 0.01;
@@ -971,20 +1070,18 @@ function rerhythmBarNotes(barPitches, chords, barIdx, rhythmSpec, params, create
         const baseDur = Number(Math.max(0.10, rawDur).toFixed(4));
         const dur = Number(Math.max(0.10, baseDur * durScale).toFixed(4));
 
-        let midi = pitchSource[idx % pitchSource.length];
+        let midi = closestInPool(harm.scalePool, pitchSource[idx % pitchSource.length]);
         if (rhythmSpec.octaveDropOnEnd && idx === steps.length - 1) {
-            midi = clamp(midi - 12, MIN_MIDI, MAX_MIDI);
+            midi = midi >= 60 ? midi - 12 : midi;
         } else if (idx > 0 && idx % pitchSource.length !== idx && harm.scalePool.length) {
-            // Subtle step variation on extra rhythmic repeats so rolls sound musical
             midi = idx % 2 === 1
                 ? closestInPool(harm.chordPool, midi, 4)
                 : stepInPool(harm.scalePool, midi, idx % 4 === 0 ? 1 : -1, 1);
         }
 
         const baseVel = vels[idx] !== undefined ? vels[idx] : (idx === 0 ? 0.90 : 0.76);
-        const isOff = Math.abs((rs * 4) % 2 - 1) < 0.05;
-        const swOff = isOff ? swingAmt * 0.18 : 0;
-        const jitTime = (Math.random() - 0.5) * 1.1;
+        const isDown = Math.abs(rs % 1) < 0.01;
+        const jitTime = isDown ? 0 : (Math.random() - 0.5) * 0.5;
         const jitVel = (Math.random() - 0.5) * 1.1;
 
         return {
@@ -996,7 +1093,7 @@ function rerhythmBarNotes(barPitches, chords, barIdx, rhythmSpec, params, create
             baseDur,
             velocity: Number(clamp(baseVel + jitVel * 0.18 * hum, 0.25, 1).toFixed(3)),
             baseVel,
-            offset: Number((swOff + jitTime * 0.05 * hum).toFixed(4)),
+            offset: Number((jitTime * 0.012 * hum).toFixed(4)),
             jitTime,
             jitVel,
             densityTier: idx === 0 ? 0 : Number(clamp(0.15 + (idx / steps.length) * 0.70, 0.15, 0.88).toFixed(2))
@@ -1023,7 +1120,7 @@ export function applyRhythmPreset(melody, chords, presetId, params = {}, createI
     });
 
     return {
-        notes: out.sort((a, b) => a.step - b.step),
+        notes: enforceScaleOnMelody(out.sort((a, b) => a.step - b.step), params.key || 'E', params.scale || 'minor'),
         name: preset.name,
         swing: preset.swing
     };
@@ -1050,13 +1147,13 @@ export function randomizeMelodyRhythm(melody, chords, params = {}, createId = de
     });
 
     return {
-        notes: out.sort((a, b) => a.step - b.step),
+        notes: enforceScaleOnMelody(out.sort((a, b) => a.step - b.step), params.key || 'E', params.scale || 'minor'),
         name: 'Random Urban Rhythm'
     };
 }
 
 // ================================================================
-// MULTI-BAR LONG-FORM MELODY GENERATOR (Supports 4, 8, 12, 16, 24+ chords)
+// MULTI-BAR LONG-FORM MELODY GENERATOR (Supports Section Contrast + >10 bars)
 // ================================================================
 export function generateMelodyFromChords(chords, params, createId = defaultIdGen) {
     if (!chords || !chords.length) return [];
@@ -1064,50 +1161,51 @@ export function generateMelodyFromChords(chords, params, createId = defaultIdGen
         return generateContourMelody(chords, params, createId);
     }
 
-    const rA = generateRandomUrbanRhythm(params).steps;
-    const rB = generateRandomUrbanRhythm(params).steps;
-
     const totalBars = chords.length;
     const allNotes = [];
     const barCache = new Array(totalBars);
+    const sectionRhythms = {};
     let carryMidi = null;
-
-    // Structure pattern for 4-bar period + long-form macro sections (A - A' - B - Cadence)
     const struct = params.structure || 'A-B';
 
     for (let barIdx = 0; barIdx < totalBars; barIdx++) {
+        const secName = resolveSectionForBar(barIdx, totalBars, params.sectionMode);
+        if (!sectionRhythms[secName]) {
+            sectionRhythms[secName] = {
+                rA: generateRandomUrbanRhythm({ ...params, section: secName }).steps,
+                rB: generateRandomUrbanRhythm({ ...params, section: secName }).steps
+            };
+        }
+        const { rA, rB } = sectionRhythms[secName];
         const phraseIdx = Math.floor(barIdx / 4);
         const pos = barIdx % 4;
         const nextChord = chords[(barIdx + 1) % totalBars];
         const isLastPhrase = phraseIdx === Math.floor((totalBars - 1) / 4);
-        const isContrastSection = totalBars > 8 && phraseIdx % 4 === 2; // B section in 12/16/24-bar form
+        const prevSec = barIdx >= 4 ? resolveSectionForBar(barIdx - 4, totalBars, params.sectionMode) : null;
+        const sectionChanged = prevSec !== null && prevSec !== secName;
 
         let template = null;
         let rhythm = pos % 2 === 0 ? rA : rB;
         let sectionBias = 0;
 
-        if (isContrastSection) {
-            // Contrasting bridge/B section: slightly lifted register & fresh development
-            rhythm = rB;
-            sectionBias = pos === 0 ? 3 : 0;
-            if (pos >= 2 && barCache[barIdx - 2]) {
-                template = barCache[barIdx - 2];
+        if (secName === 'chorus') {
+            const chorusBase = barIdx - pos;
+            if (pos === 1 && barCache[chorusBase]) {
+                template = barCache[chorusBase];
+            } else if (pos === 2) {
+                rhythm = rB;
+                sectionBias = 2;
+            } else if (pos === 3 && barCache[chorusBase]) {
+                template = barCache[chorusBase];
             }
-        } else if (phraseIdx > 0 && !(isLastPhrase && pos === 3)) {
-            // Reuse corresponding bar from Phrase 0 (A -> A') adapted smoothly to current chord
+        } else if (!sectionChanged && phraseIdx > 0 && !(isLastPhrase && pos === 3)) {
             template = barCache[pos] || null;
         } else {
-            // Intra-phrase structure within 4-bar period
-            if (struct === 'A-B' && pos >= 2) {
-                template = barCache[pos - 2] || null;
-            } else if ((struct === 'A-B-A-C' || struct === 'CALL') && pos === 2) {
-                template = barCache[0] || null;
-            } else if (struct === 'A-A-B-C' && pos === 1) {
-                template = barCache[0] || null;
-            }
+            if (struct === 'A-B' && pos >= 2) template = barCache[pos - 2] || null;
+            else if ((struct === 'A-B-A-C' || struct === 'CALL') && pos === 2) template = barCache[0] || null;
+            else if (struct === 'A-A-B-C' && pos === 1) template = barCache[0] || null;
         }
 
-        // Force fresh cadential ending on final bar of multi-phrase progressions
         if (barIdx === totalBars - 1) {
             template = null;
         }
@@ -1121,14 +1219,14 @@ export function generateMelodyFromChords(chords, params, createId = defaultIdGen
             createId,
             {
                 totalBars,
+                section: secName,
                 nextChord,
                 prevMidi: carryMidi,
                 sectionBias
             }
         );
 
-        if (struct === 'CALL' && pos === 3 && totalBars === 4) {
-            // Leave call-and-response breathing space in bar 4 on 4-bar loops
+        if ((struct === 'CALL' || secName === 'chorus') && pos === 3 && totalBars === 4) {
             barNotes = barNotes.slice(0, Math.min(3, barNotes.length));
         }
 
@@ -1139,8 +1237,11 @@ export function generateMelodyFromChords(chords, params, createId = defaultIdGen
         allNotes.push(...barNotes);
     }
 
-    // Strip internal _interval helper field
-    return allNotes.map(({ _interval, ...clean }) => clean);
+    return enforceScaleOnMelody(
+        allNotes.map(({ _interval, ...clean }) => clean),
+        params.key,
+        params.scale
+    );
 }
 
 export function applyCompositionKnobs(baseChords, baseMelody, { humanize = 35, density = 60, space = 45 } = {}) {
@@ -1178,9 +1279,10 @@ export function applyCompositionKnobs(baseChords, baseMelody, { humanize = 35, d
         const baseVel = n.baseVel ?? n.velocity;
         const jitTime = n.jitTime ?? 0;
         const jitVel = n.jitVel ?? 0;
+        const isDownbeat = Math.abs(relStep % 1) < 0.01;
 
-        const offset = Number((jitTime * 0.095 * h).toFixed(4));
-        const velocity = Number(clamp(baseVel + jitVel * 0.28 * h, 0.22, 1.0).toFixed(3));
+        const offset = isDownbeat ? 0 : Number((jitTime * 0.012 * h).toFixed(4));
+        const velocity = Number(clamp(baseVel + jitVel * 0.22 * h, 0.25, 1.0).toFixed(3));
         const dur = Number(Math.max(0.12, baseDur * durScale).toFixed(4));
 
         melody.push({
@@ -1209,18 +1311,13 @@ function buildHarmonicProgressionDegrees(vibe, progIndex, barCount) {
             // Phrase A: primary motif chords
             block = [...baseProg];
         } else if (p === totalPhrases - 1) {
-            // Final phrase: resolution cadence (ii/iv -> V7 -> I/i or bVI -> V7 -> i)
-            block = [
-                baseProg[0],
-                { deg: 3, quality: vibe === 'nostalgic' || vibe === 'dreamy' ? 'min' : null },
-                { deg: 4, quality: '7' },
-                baseProg[0]
-            ];
+            // Final phrase: diatonic resolution cadence (iv/ii -> v/V -> i/I)
+            block = [baseProg[0], 3, 4, baseProg[0]];
         } else if (p % 4 === 1) {
-            // Phrase A': harmonic variation with turnarounds / 6th degree substitution
-            block = [baseProg[0], baseProg[1], (typeof baseProg[2] === 'number' ? (baseProg[2] + 5) % 7 : baseProg[2]), { deg: 4, quality: '7' }];
+            // Phrase A': diatonic variation with turnaround
+            block = [baseProg[0], baseProg[1], (baseProg[2] + 5) % 7, 4];
         } else if (p % 4 === 2) {
-            // Phrase B (bridge / contrasting tonal center, e.g. IV - V - iii - vi or bVI - bVII)
+            // Phrase B: contrasting diatonic progression
             block = [3, 4, 2, 5];
         } else {
             // Phrase A'': secondary progression from vibe library
@@ -1239,7 +1336,7 @@ export function generateCompositionData(params, createId = defaultIdGen) {
 
     if (Array.isArray(params.customChords) && params.customChords.length >= 1) {
         baseChords = params.customChords.map((sym, idx) =>
-            parseChordString(sym, params.voicing || null) || buildChord(idx, params.key, params.scale, vibeOrLegacy, params.voicing || null)
+            parseChordString(sym, params.voicing || null, params.key, params.scale) || buildChord(idx, params.key, params.scale, vibeOrLegacy, params.voicing || null)
         );
     } else {
         const barCount = Math.max(1, Number(params.barCount) || 4);
@@ -1359,12 +1456,15 @@ export function arpeggiateChords(chords, options = {}, createId = defaultIdGen) 
     chords.forEach((ch, barIdx) => {
         if (!ch || !ch.midiNotes || !ch.midiNotes.length) return;
 
-        const baseTones = ch.midiNotes.map(m => {
+        const rawBaseTones = ch.midiNotes.map(m => {
             let p = m;
             while (p < 55) p += 12;
             while (p > MAX_MIDI) p -= 12;
             return p;
         });
+        const baseTones = (options.key && options.scale)
+            ? rawBaseTones.map(p => snapMidiToScale(p, options.key, options.scale, 55, MAX_MIDI))
+            : rawBaseTones;
 
         const pool = [...baseTones];
         if (octaves === 2) {
@@ -1609,5 +1709,79 @@ export function generateIdeaFromSeed(seedNotes = [], chords = [], params = {}, c
         out.push(...rerhythmBarNotes(barSeed, chords, barIdx, rSeed, params, createId));
     });
 
-    return out.sort((a, b) => a.step - b.step);
+    return enforceScaleOnMelody(out.sort((a, b) => a.step - b.step), params.key || 'E', params.scale || 'minor');
+}
+
+// ================================================================
+// DERIVED COMPANION LAYERS (Octave Low, Diatonic 3rd, 808/Ad-lib Gaps)
+// ================================================================
+export function buildDerivedLayers(melody = [], chords = [], params = {}, createId = defaultIdGen) {
+    const layers = params.layers || {};
+    const key = params.key || 'E';
+    const scale = params.scale || 'minor';
+    const fullScalePool = buildStrictScalePool(key, scale, 36, MAX_MIDI + 12);
+
+    const harmonyNotes = [];
+    if (layers.octDown || layers.harmony3rd) {
+        (melody || []).forEach((n, idx) => {
+            const isPhraseAccent = (n.relStep ?? (n.step % 4)) === 0 || n.dur >= 0.30 || idx % 2 === 0;
+            if (!isPhraseAccent) return;
+
+            if (layers.octDown && n.midi - 12 >= 36) {
+                harmonyNotes.push({
+                    id: createId(),
+                    step: n.step,
+                    relStep: n.relStep ?? (n.step % 4),
+                    midi: n.midi - 12,
+                    dur: n.dur,
+                    velocity: Number(clamp(n.velocity * 0.68, 0.25, 0.85).toFixed(3)),
+                    offset: n.offset || 0,
+                    layerRole: 'oct'
+                });
+            }
+
+            if (layers.harmony3rd && fullScalePool.length) {
+                const thirdAbove = stepInPool(fullScalePool, n.midi, 1, 2);
+                if (thirdAbove !== n.midi && thirdAbove <= MAX_MIDI) {
+                    harmonyNotes.push({
+                        id: createId(),
+                        step: n.step,
+                        relStep: n.relStep ?? (n.step % 4),
+                        midi: thirdAbove,
+                        dur: n.dur,
+                        velocity: Number(clamp(n.velocity * 0.72, 0.25, 0.88).toFixed(3)),
+                        offset: n.offset || 0,
+                        layerRole: 'harm3'
+                    });
+                }
+            }
+        });
+    }
+
+    const effectiveChords = (chords || []).map((ch, idx) => {
+        const total = chords.length;
+        const isPreDropBar = layers.bass808Drop && ((idx % 4 === 3) || idx === total - 1);
+        if (!isPreDropBar) return ch;
+        const dropBeat = 2.0;
+        const trimmedHits = Array.isArray(ch.bassHits) && ch.bassHits.length
+            ? ch.bassHits.filter(h => h.relStep < dropBeat)
+            : [{ relStep: 0, offset: 0, dur: 1.85 }];
+        return {
+            ...ch,
+            bassHits: trimmedHits,
+            bassDropStart: dropBeat
+        };
+    });
+
+    const adlibSlots = (chords || []).map((_, idx) => ({
+        barIndex: idx,
+        relStep: 3.25,
+        recommended: idx % 2 === 1
+    }));
+
+    return {
+        harmonyNotes: harmonyNotes.sort((a, b) => a.step - b.step),
+        effectiveChords,
+        adlibSlots
+    };
 }

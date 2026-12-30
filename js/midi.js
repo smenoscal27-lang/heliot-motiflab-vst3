@@ -39,13 +39,15 @@ function trackChunk(events, name) {
     ];
 }
 
-export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
+export function buildMidiBytes({ bpm, chords, melody, harmonyNotes = [], halfTime = false }) {
     const ppq = 480;
     const totalBeats = getTotalBeats(chords, melody);
     const loopTicks = totalBeats * ppq;
     const mpqn = Math.round(60000000 / Math.max(20, bpm || 128));
-    // Format 1, 4 tracks, 480 PPQ
-    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 4, (ppq >>> 8) & 255, ppq & 255];
+    const hasLayers = Array.isArray(harmonyNotes) && harmonyNotes.length > 0;
+    const trackCount = hasLayers ? 5 : 4;
+    // Format 1, 4 or 5 tracks, 480 PPQ
+    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, trackCount, (ppq >>> 8) & 255, ppq & 255];
 
     // Track 0: Time Signature 4/4 + Tempo
     const tempoTrack = trackChunk([
@@ -76,7 +78,7 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
         if (effStep >= totalBeats) return;
 
         const effDur = halfTime ? n.dur * 2 : n.dur;
-        const effMidi = halfTime ? Math.max(48, n.midi - 12) : n.midi;
+        const effMidi = halfTime ? (n.midi >= 60 ? n.midi - 12 : n.midi) : n.midi;
         const offsetBeats = n.offset || 0;
 
         const st = Math.max(0, Math.min(loopTicks - 20, Math.round((effStep + offsetBeats) * ppq)));
@@ -107,13 +109,35 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
         }
     });
 
-    return new Uint8Array([
+    // Track 4 (Optional): Derived Layers (Octave Low + Diatonic 3rd, channel 3)
+    const layerEv = [];
+    if (hasLayers) {
+        harmonyNotes.forEach(n => {
+            const effStep = halfTime ? n.step * 2 : n.step;
+            if (effStep >= totalBeats) return;
+            const effDur = halfTime ? n.dur * 2 : n.dur;
+            const effMidi = halfTime ? (n.midi >= 48 ? n.midi - 12 : n.midi) : n.midi;
+            const offsetBeats = n.offset || 0;
+            const st = Math.max(0, Math.min(loopTicks - 20, Math.round((effStep + offsetBeats) * ppq)));
+            const rawEnd = st + Math.round(effDur * ppq) - 6;
+            const en = Math.min(loopTicks, Math.max(st + 20, rawEnd));
+            const vel = Math.max(20, Math.min(127, Math.round((n.velocity || 0.65) * 127)));
+            layerEv.push({ t: st, d: [0x93, effMidi, vel] });
+            layerEv.push({ t: en, d: [0x83, effMidi, 0] });
+        });
+    }
+
+    const tracks = [
         ...header,
         ...tempoTrack,
         ...trackChunk(chordEv, 'heliot Chords'),
         ...trackChunk(melEv, 'heliot Melody'),
         ...trackChunk(bassEv, 'heliot Bass')
-    ]);
+    ];
+    if (hasLayers) {
+        tracks.push(...trackChunk(layerEv, 'heliot Layers'));
+    }
+    return new Uint8Array(tracks);
 }
 
 export function getMidiFilename({ genre, vibe, key = 'C', scale = 'minor', chordsCount = 4, halfTime = false } = {}) {

@@ -322,8 +322,6 @@ function scheduleSubStep(subIdx, t) {
     const stepStart = subIdx * 0.25;
     const stepEnd = stepStart + 0.25;
     const swing = getVibeSwing(state.vibe, state.genre) * (state.humanize / 100);
-    const swOff = (subIdx % 2 === 1) ? swing * beatDur * 0.16 : 0;
-
     const barIdx = Math.floor(subIdx / 16);
     const relBarStep = stepStart - barIdx * 4;
     const ch = state.chords[barIdx];
@@ -335,8 +333,8 @@ function scheduleSubStep(subIdx, t) {
             ch.midiNotes.forEach((m, i) => {
                 const strumDelay = ch.strumOffsets && ch.strumOffsets[i] !== undefined
                     ? ch.strumOffsets[i] * beatDur
-                    : i * 0.006;
-                const startAt = t + swOff + strumDelay;
+                    : i * 0.005;
+                const startAt = t + strumDelay;
                 playSynthVoice(m, startAt, chordDur, 0.095, chordCfg);
                 emitLiveMidi(0, m, 0.6, startAt, chordDur);
             });
@@ -345,8 +343,8 @@ function scheduleSubStep(subIdx, t) {
                 const bassCfg = { type: 'sine', atk: 0.012, dec: 0.22, sus: 0.70, rel: 0.18, fHz: 420 };
                 const bassDur = beatDur * 3.6;
                 const bassMidi = Math.max(36, Math.min(47, ch.rootMidi));
-                playSynthVoice(bassMidi, t + swOff, bassDur, 0.20, bassCfg);
-                emitLiveMidi(2, bassMidi, 0.78, t + swOff, bassDur);
+                playSynthVoice(bassMidi, t, bassDur, 0.20, bassCfg);
+                emitLiveMidi(2, bassMidi, 0.78, t, bassDur);
             }
         }
 
@@ -356,7 +354,7 @@ function scheduleSubStep(subIdx, t) {
             ch.bassHits.forEach(hit => {
                 if (hit.relStep >= relBarStep - 0.0001 && hit.relStep < relBarStep + 0.2499) {
                     const frac = Math.max(0, hit.relStep - relBarStep) * beatDur;
-                    const at = Math.max(audioCtx.currentTime, t + swOff + frac);
+                    const at = Math.max(audioCtx.currentTime, t + frac);
                     const durSec = hit.dur * beatDur;
                     playSynthVoice(bassMidi, at, durSec, 0.21, bassCfg);
                     emitLiveMidi(2, bassMidi, 0.80, at, durSec);
@@ -373,18 +371,38 @@ function scheduleSubStep(subIdx, t) {
         for (let i = 0; i < mel.length; i++) {
             const n = mel[i];
             const effStep = ht ? n.step * 2 : n.step;
-            if (effStep >= totalBeats || effStep >= stepEnd - 0.0001) break;
-            if (effStep < stepStart - 0.0001) continue;
+            if (effStep >= totalBeats) continue;
+            if (effStep < stepStart - 0.0001 || effStep >= stepEnd - 0.0001) continue;
 
+            const isStraight16Off = Math.abs((effStep * 4) % 2 - 1) < 0.01 && Math.abs(effStep % 0.5 - 0.25) < 0.01;
+            const swOff = isStraight16Off ? swing * beatDur * 0.06 : 0;
             const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
             const humanOffset = (n.offset || 0) * beatDur;
             const at = Math.max(audioCtx.currentTime, t + swOff + fracOffset + humanOffset);
-            const effMidi = ht ? Math.max(48, n.midi - 12) : n.midi;
+            const effMidi = ht ? (n.midi >= 60 ? n.midi - 12 : n.midi) : n.midi;
             const effDur = ht
                 ? Math.max(0.14, n.dur * beatDur * 1.75)
                 : Math.max(0.08, n.dur * beatDur * 0.88);
             playSynthVoice(effMidi, at, effDur, cfg.gain * n.velocity, cfg);
             emitLiveMidi(1, effMidi, n.velocity, at, effDur);
+        }
+
+        const layers = state.derivedHarmony || [];
+        for (let i = 0; i < layers.length; i++) {
+            const ln = layers[i];
+            const effStep = ht ? ln.step * 2 : ln.step;
+            if (effStep >= totalBeats) continue;
+            if (effStep < stepStart - 0.0001 || effStep >= stepEnd - 0.0001) continue;
+
+            const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
+            const humanOffset = (ln.offset || 0) * beatDur;
+            const at = Math.max(audioCtx.currentTime, t + fracOffset + humanOffset);
+            const effMidi = ht ? (ln.midi >= 48 ? ln.midi - 12 : ln.midi) : ln.midi;
+            const effDur = ht
+                ? Math.max(0.14, ln.dur * beatDur * 1.75)
+                : Math.max(0.08, ln.dur * beatDur * 0.88);
+            playSynthVoice(effMidi, at, effDur, cfg.gain * ln.velocity * 0.78, cfg);
+            emitLiveMidi(3, effMidi, ln.velocity, at, effDur);
         }
     }
 }

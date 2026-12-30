@@ -1,9 +1,7 @@
-// Decoupled "Idea Fuel" Module:
+// Decoupled Local "Idea Fuel" Module (Zero external API / Zero network dependencies):
 // 1. Live Web MIDI capture ring buffer (USB keyboard / loopMIDI)
 // 2. Local Offline Audio Reference Analyzer (BPM + Key chromagram)
-// 3. Optional Freesound API v2 Seed (only when user supplies token in Settings)
 
-import { STORAGE_KEYS, readStorage, writeStorage } from './state.js';
 import { detectScaleFromPitchClasses } from './theory.js';
 
 const MAX_SEED_NOTES = 16;
@@ -39,9 +37,8 @@ export async function analyzeReferenceAudioFile(file, audioCtx) {
     const sr = audioBuf.sampleRate;
     const ch0 = audioBuf.getChannelData(0);
 
-    // Analyze up to first 20 seconds for snappy offline response
     const maxSamples = Math.min(ch0.length, Math.floor(sr * 20));
-    const hop = Math.max(256, Math.floor(sr * 0.02)); // ~20ms frames
+    const hop = Math.max(256, Math.floor(sr * 0.02));
     const env = [];
     for (let i = 0; i < maxSamples; i += hop) {
         let sum = 0;
@@ -53,7 +50,6 @@ export async function analyzeReferenceAudioFile(file, audioCtx) {
         env.push(Math.sqrt(sum / Math.max(1, end - i)));
     }
 
-    // Half-wave rectified onset flux
     const flux = env.map((v, i) => (i > 0 ? Math.max(0, v - env[i - 1]) : 0));
     const fps = sr / hop;
     const minLag = Math.max(1, Math.round((60 / 172) * fps));
@@ -75,7 +71,6 @@ export async function analyzeReferenceAudioFile(file, audioCtx) {
     while (bpm < 72) bpm *= 2;
     while (bpm > 172) bpm = Math.round(bpm / 2);
 
-    // Lightweight DFT Chromagram on C3..B4 (MIDI 48..71) over first 4s
     const winLen = Math.min(maxSamples, Math.floor(sr * 2.5));
     const pcEnergy = new Array(12).fill(0);
     for (let m = 48; m <= 71; m++) {
@@ -83,7 +78,7 @@ export async function analyzeReferenceAudioFile(file, audioCtx) {
         const omega = (2 * Math.PI * freq) / sr;
         let re = 0;
         let im = 0;
-        const step = 4; // Downsample stride for fast UI execution
+        const step = 4;
         for (let n = 0; n < winLen; n += step) {
             const s = ch0[n];
             re += s * Math.cos(omega * n);
@@ -106,62 +101,4 @@ export async function analyzeReferenceAudioFile(file, audioCtx) {
         key: detected.key,
         scale: detected.scale
     };
-}
-
-// ================================================================
-// OPTIONAL FREESOUND API V2 IDEA SEED (No key required offline)
-// ================================================================
-export function getFreesoundToken() {
-    return (readStorage(STORAGE_KEYS.FREESOUND_TOKEN) || '').trim();
-}
-
-export function saveFreesoundToken(token) {
-    writeStorage(STORAGE_KEYS.FREESOUND_TOKEN, (token || '').trim());
-}
-
-export async function fetchFreesoundIdeaSeed(query) {
-    const token = getFreesoundToken();
-    if (!token) return { ok: false, error: 'NO_TOKEN' };
-
-    const q = encodeURIComponent((query || 'dark bell loop').trim());
-    const url = `https://freesound.org/apiv2/search/text/?query=${q}&fields=id,name,duration,tags,previews&page_size=4`;
-
-    try {
-        const res = await fetch(url, {
-            headers: { Authorization: `Token ${token}` }
-        });
-        if (res.status === 401 || res.status === 403) return { ok: false, error: 'INVALID_TOKEN' };
-        if (!res.ok) return { ok: false, error: 'HTTP_ERROR' };
-        const json = await res.json();
-        const first = (json.results || [])[0];
-        if (!first) return { ok: false, error: 'EMPTY' };
-
-        const tagsStr = (first.tags || []).join(' ').toLowerCase();
-        let rhythmPreset = 'fl_reggaeton_332';
-        let vibe = 'nostalgic';
-        if (tagsStr.includes('trap') || tagsStr.includes('hat')) {
-            rhythmPreset = 'fl_trap_hh_roll';
-            vibe = 'dark';
-        } else if (tagsStr.includes('drill')) {
-            rhythmPreset = 'fl_drill_glide';
-            vibe = 'aggressive';
-        } else if (tagsStr.includes('lofi') || tagsStr.includes('vinyl')) {
-            rhythmPreset = 'fl_lofi_chops';
-            vibe = 'dreamy';
-        } else if (tagsStr.includes('afro')) {
-            rhythmPreset = 'fl_afro_swing';
-            vibe = 'bouncy';
-        }
-
-        return {
-            ok: true,
-            name: first.name,
-            duration: first.duration,
-            previewUrl: first.previews?.['preview-hq-mp3'] || first.previews?.['preview-lq-mp3'] || '',
-            rhythmPreset,
-            vibe
-        };
-    } catch {
-        return { ok: false, error: 'NETWORK_ERROR' };
-    }
 }

@@ -1,9 +1,9 @@
 # ROADMAP_VST3 — Port de `heliot — MOTIFLAB` a Plugin VST3 Nativo (C++20 / JUCE 8)
 
 ## 1. Por qué FL Studio requiere un `.vst3` compilado
-FL Studio escanea `C:\Program Files\Common Files\VST3` buscando paquetes nativos **VST3** (en Windows x64, una carpeta `heliot MOTIFLAB.vst3\Contents\x86_64-win\heliot MOTIFLAB.vst3`, que es una DLL nativa compilada con el SDK VST3 y ABI de C++). Los archivos web (`index.html`, `css/`, `js/`) no pueden cargarse directamente como plugin VST3 dentro del rack de FL Studio; mientras tanto, la versión web actual se comunica en vivo con FL Studio mediante **Web MIDI API** (`loopMIDI`) o exportación `.mid` Tipo 1.
+FL Studio escanea `C:\Program Files\Common Files\VST3` buscando paquetes nativos **VST3** (en Windows x64, una carpeta `heliot MOTIFLAB.vst3\Contents\x86_64-win\heliot MOTIFLAB.vst3`, que es una DLL nativa compilada con el SDK VST3 y ABI de C++). Los archivos web (`index.html`, `css/`, `js/`) no pueden cargarse directamente como plugin VST3 dentro del rack de FL Studio; mientras tanto, la versión web actual se comunica en vivo con FL Studio mediante **Web MIDI API** (`loopMIDI`) o exportación/arrastre `.mid` Tipo 1 (`Alt+Q` Drag-Out).
 
-La arquitectura web actual mantiene la lógica pura de música y MIDI completamente aislada del navegador (`js/theory.js` y `js/midi.js` sin DOM, `window` ni `localStorage`) para portarla 1:1 a **C++20 con JUCE 8 y CMake**.
+La arquitectura web mantiene la lógica pura de teoría, gramática rítmica urbana y codificación MIDI completamente aislada del navegador ([js/theory.js](file:///d:/Escritorio/vst3%20melodias/js/theory.js) y [js/midi.js](file:///d:/Escritorio/vst3%20melodias/js/midi.js) sin DOM, `window` ni `localStorage`) para portarla 1:1 a **C++20 con JUCE 8 y CMake**.
 
 ---
 
@@ -11,17 +11,33 @@ La arquitectura web actual mantiene la lógica pura de música y MIDI completame
 
 | Módulo Web Actual | Equivalente C++ / JUCE | Responsabilidad |
 |---|---|---|
-| [js/state.js](file:///d:/Escritorio/vst3%20melodias/js/state.js) | `juce::AudioProcessorValueTreeState` (APVTS) + `PatternState` | Parámetros automatizables en FL Studio (`tone`, `humanize`, `density`, `space`, `halfTime`, `genre`, `key`, `scale`, `vibe`, `structure`, `sound`) y pila `Undo`/`Redo` (`juce::UndoManager`). |
-| [js/theory.js](file:///d:/Escritorio/vst3%20melodias/js/theory.js) | `heliot::TheoryEngine` (`TheoryEngine.hpp/.cpp`) | Motor puro con ADN urbano de FL Studio (Reggaetón `minor add2`/`VI–i`/`1-7-4`, Dembow, Trap, UK/NY Drill sin 3ª / `sus4`, Pluggnb 7ª/9ª, Afrobeats `3-3-2`, Trapsoul), los 12 presets (`PRESETS` + `NEW_PRESETS` con `fxAction`) y herramientas del Piano Roll: `Alt+U` Chop (`1/8`–`1/32` + Gate), `Alt+A` Arpegiador, `Alt+Y` Flip/Reverse, `Alt+S` Strum, `Alt+R` Randomize y `Quantize`. |
-| [js/midi.js](file:///d:/Escritorio/vst3%20melodias/js/midi.js) | `heliot::MidiExporter` (`MidiExporter.hpp/.cpp`) | Exportación `.mid` Tipo 1 (`Tempo` 4/4, `heliot Chords` con `strumOffsets`, `heliot Melody` listo para SliceX, `heliot Bass` evolutivo) + *Drag & Drop* directo hacia FL Studio con `juce::DragAndDropContainer::performExternalDragDropOfFiles`. |
-| [js/audio.js](file:///d:/Escritorio/vst3%20melodias/js/audio.js) | `heliot::SynthEngine` (`juce::Synthesiser` + `juce::dsp`) | Síntesis polifónica de los 6 timbres (`Guitar Lead`, `Keys`, `Pluck`, `Bell`, `Pad`, `Strings`), envolventes `juce::ADSR` sin clics, filtro paso bajo ligado a `TONE` (curva *underwater* para Trapsoul/R&B) y compresor master. |
-| [js/webmidi.js](file:///d:/Escritorio/vst3%20melodias/js/webmidi.js) | `AudioProcessor::processBlock` (`juce::MidiBuffer`) + `juce::MidiInput` | En VST3 nativo, la entrada de teclado USB y la salida MIDI en vivo hacia otros plugins de FL Studio pasan directamente por `juce::MidiBuffer` dentro de `processBlock` (sin necesidad de `loopMIDI`). |
-| [js/freesound.js](file:///d:/Escritorio/vst3%20melodias/js/freesound.js) | `heliot::SampleBrowser` (`juce::URL` + `juce::AudioFormatManager`) | Buscador asíncrono en Freesound API v2 con caché local, preescucha mediante `juce::AudioTransportSource` y capa de textura/one-shot mezclada en el motor DSP. |
-| [js/ui.js](file:///d:/Escritorio/vst3%20melodias/js/ui.js) + [css/styles.css](file:///d:/Escritorio/vst3%20melodias/css/styles.css) | `HeliotEditor` (`juce::AudioProcessorEditor`) | Interfaz nativa con `juce::LookAndFeel_V4` (carbón `#0f1012`, lima `#cbe05e`, púrpura `#9d75f0`, marfil `#f0efe9` y collage) o `juce::WebBrowserComponent` (WebView2) conectado a APVTS. |
+| [js/state.js](file:///d:/Escritorio/vst3%20melodias/js/state.js) | `juce::AudioProcessorValueTreeState` (APVTS) + `PatternState` | Parámetros automatizables (`key`, `scale`, `vibe`, `sound`, `structure`, `sectionMode`, `barCount`, `tone`, `humanize`, `density`, `space`, `halfTime`, `layers`) y pila `Undo`/`Redo` (`juce::UndoManager`). |
+| [js/theory.js](file:///d:/Escritorio/vst3%20melodias/js/theory.js) | `heliot::TheoryEngine` (`TheoryEngine.hpp/.cpp`) | Motor puro sin IA: reglas deterministas de la *Guía Maestra de Melodías del Género Urbano*, gramática rítmica en 16 semicorcheas, separación pitch/ritmo (`RHYTHM_PRESETS`), contraste de secciones, capas derivadas (`-8va`, `+3ª`, `808 GAP`), progresiones largas (> 10 acordes) y edición (`Alt+U` Chop, `Alt+A` Arp, `Alt+Y` Flip, `Alt+S` Strum, `Quantize`). |
+| [js/midi.js](file:///d:/Escritorio/vst3%20melodias/js/midi.js) | `heliot::MidiExporter` (`MidiExporter.hpp/.cpp`) | Exportación `.mid` Tipo 1 multipista (`Tempo` 4/4, `heliot Chords` con `strumOffsets`, `heliot Melody`, `heliot Bass` con huecos `808 GAP`, y pista opcional `heliot Layers`) + *Drag & Drop* hacia FL Studio con `juce::DragAndDropContainer::performExternalDragDropOfFiles`. |
+| [js/audio.js](file:///d:/Escritorio/vst3%20melodias/js/audio.js) | `heliot::SynthEngine` (`juce::Synthesiser` + `juce::dsp`) | Síntesis polifónica de los 6 timbres (`Guitar Lead`, `Keys`, `Pluck`, `Bell`, `Pad`, `Strings`), envolventes `juce::ADSR` sin clics, filtro paso bajo ligado a `TONE` y compresor master. |
+| [js/webmidi.js](file:///d:/Escritorio/vst3%20melodias/js/webmidi.js) + [js/idea_fuel.js](file:///d:/Escritorio/vst3%20melodias/js/idea_fuel.js) | `AudioProcessor::processBlock` (`juce::MidiBuffer`) + `IdeaSeedAnalyzer` | Captura de notas MIDI en vivo, análisis local de audio de referencia (autocorrelación BPM + cromagrama Key) y enrutamiento MIDI en tiempo real por `juce::MidiBuffer`. |
+| [js/ui.js](file:///d:/Escritorio/vst3%20melodias/js/ui.js) + [js/i18n.js](file:///d:/Escritorio/vst3%20melodias/js/i18n.js) + [css/styles.css](file:///d:/Escritorio/vst3%20melodias/css/styles.css) | `HeliotEditor` (`juce::AudioProcessorEditor`) | Interfaz ES/EN con paleta `#0f1012` / `#cbe05e` / `#9d75f0` / `#f0efe9`, atajos reasignables, carril de acordes horizontal (> 10 compases) y Piano Roll con zoom sincronizado. |
 
 ---
 
-## 3. Estructura de proyecto recomendada (CMake + JUCE 8)
+## 3. Espejo C++20 / JUCE de las Reglas de la Guía Maestra Urbana
+
+Las reglas deterministas implementadas en [js/theory.js](file:///d:/Escritorio/vst3%20melodias/js/theory.js) se portan directamente a structs y funciones puras sin memoria dinámica en el hilo de audio:
+
+1. **Rango Cantable y Contorno (`heliot::UrbanRangeRules`)**:
+   - `spanLimit`: 7–12 semitonos (5ª justa a 1 octava según sección).
+   - Penalización de saltos consecutivos `>= 5` semitonos (recuperación por grado conjunto contrario).
+   - Anclaje de notas guía en tiempos fuertes (`3ª`, `5ª`, `7ª`/`9ª`) y roces de 2ª menor estrictamente dentro de la escala activa (`scalePCs`).
+2. **Gramática Rítmica en 16 Semicorcheas (`heliot::UrbanRhythmGrammar`)**:
+   - `std::array<bool, 16>` para células `3-3-2 / Dembow`, `Anacrusa sincopada`, `Chanteo`, `Pre-Coro espaciado`, `Post-Coro hipnótico`, `Silencio estratégico` y `Triplet Flow`.
+   - Separación pitch/ritmo (`applyRhythmPreset`, `randomizeMelodyRhythm`) operando sobre `std::vector<NoteEvent>` sin perder contorno armónico.
+3. **Secciones y Capas Derivadas (`heliot::SectionEngine` & `heliot::LayerBuilder`)**:
+   - `SectionProfile` (`Intro`, `Verse`, `PreChorus`, `Chorus A-A'-B-A`, `PostChorus`) modulando registro, `densityMul`, `monotoneBias` y `sustainMul`.
+   - `DerivedLayers`: `-8va` (`midi - 12`), `+3ª` diatónica (+2 grados de escala) y `808 GAP` (silencio de bajo antes del drop).
+
+---
+
+## 4. Estructura de proyecto recomendada (CMake + JUCE 8)
 
 ```text
 heliot-vst3/
@@ -33,15 +49,12 @@ heliot-vst3/
 │   └── collage/                    # SVGs (busto, códigos de barras, globo, florales)
 └── src/
     ├── core/
-    │   ├── TheoryTypes.hpp         # NoteEvent, ChordData, GenreDNA, FxAction
+    │   ├── TheoryTypes.hpp         # NoteEvent, ChordData, SectionProfile, UrbanGrammar16
     │   ├── TheoryEngine.hpp/.cpp   # Port directo 1:1 de js/theory.js
     │   └── MidiExporter.hpp/.cpp   # Port directo 1:1 de js/midi.js (Type 1 + Drag&Drop)
     ├── audio/
     │   ├── SynthVoice.hpp/.cpp     # Osciladores + ADSR por preset
-    │   ├── TexturePlayer.hpp/.cpp  # Capa de texturas / one-shots (Freesound)
     │   └── MasterChain.hpp/.cpp    # Tone LowPass + Limiter/Compressor
-    ├── samples/
-    │   └── FreesoundClient.hpp/.cpp# Cliente REST async fuera del hilo de audio
     ├── plugin/
     │   ├── PluginProcessor.hpp/.cpp
     │   └── PluginEditor.hpp/.cpp
@@ -54,24 +67,24 @@ heliot-vst3/
 
 ---
 
-## 4. Requisitos clave en tiempo real (FL Studio / Audio Thread)
+## 5. Requisitos clave en tiempo real (FL Studio / Audio Thread)
 
 1. **Sincronía con el transporte de FL Studio (`AudioPlayHead`)**:
-   - En `PluginProcessor::processBlock`, leer `getPlayHead()->getPosition()` para obtener BPM del host, `isPlaying` y `ppqPosition` (posición exacta en *beats* de `0` a `16` en bucle), logrando precisión *sample-accurate*.
+   - Leer `getPlayHead()->getPosition()` en `processBlock` para obtener BPM del host, `isPlaying` y `ppqPosition` en bucle dinámico (`totalBars * 4` beats).
 2. **MIDI Out en tiempo real al wrapper de FL Studio**:
-   - Habilitar `IS_SYNTH TRUE`, `NEEDS_MIDI_INPUT TRUE` y `NEEDS_MIDI_OUTPUT TRUE` en `juce_add_plugin` para enrutar `Chords`, `Melody` y `Bass` por puerto MIDI virtual a Serum, Omnisphere o FL Keys.
+   - Habilitar `IS_SYNTH TRUE`, `NEEDS_MIDI_INPUT TRUE` y `NEEDS_MIDI_OUTPUT TRUE` en `juce_add_plugin` para enviar `Chords`, `Melody`, `Bass` y `Layers` directamente por `juce::MidiBuffer`.
 3. **Seguridad de hilos (*Lock-Free*)**:
-   - `TheoryEngine` genera `std::vector<NoteEvent>` en el hilo de UI; se publica hacia `processBlock` mediante doble búfer atómico sin asignaciones ni mutex bloqueantes en el hilo de audio.
+   - `TheoryEngine` genera notas en el hilo de UI y las publica hacia `processBlock` mediante doble búfer atómico sin asignaciones ni mutex bloqueantes.
 4. **Drag & Drop directo al Channel Rack / Piano Roll**:
    - `MidiExporter` escribe temporalmente el `.mid` Tipo 1 en `File::getSpecialLocation(File::tempDirectory)` y ejecuta `performExternalDragDropOfFiles(...)`.
 
 ---
 
-## 5. `CMakeLists.txt` base
+## 6. `CMakeLists.txt` base e instalación en Windows
 
 ```cmake
 cmake_minimum_required(VERSION 3.22)
-project(heliot_motiflab VERSION 1.2.0)
+project(heliot_motiflab VERSION 1.3.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -95,9 +108,7 @@ target_sources(heliot PRIVATE
     src/core/TheoryEngine.cpp
     src/core/MidiExporter.cpp
     src/audio/SynthVoice.cpp
-    src/audio/TexturePlayer.cpp
     src/audio/MasterChain.cpp
-    src/samples/FreesoundClient.cpp
     src/plugin/PluginProcessor.cpp
     src/plugin/PluginEditor.cpp
 )
@@ -113,20 +124,9 @@ PUBLIC
 )
 ```
 
----
-
-## 6. Compilación e instalación en Windows (FL Studio)
-
-1. **Requisitos**: Visual Studio 2022 (Desktop development with C++), CMake >= 3.22 y JUCE 8.
-2. **Compilar en Release (x64)**:
-   ```powershell
-   cmake -B build -G "Visual Studio 17 2022" -A x64
-   cmake --build build --config Release --target heliot_VST3
-   ```
-3. **Instalar el binario `.vst3`**:
-   Copiar `build\heliot_artefacts\Release\VST3\heliot MOTIFLAB.vst3` a:
-   ```text
-   C:\Program Files\Common Files\VST3\heliot MOTIFLAB.vst3
-   ```
-4. **Escanear en FL Studio**:
-   Abrir `Options → Manage Plugins → Find installed plugins` y marcar `heliot MOTIFLAB`.
+```powershell
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --target heliot_VST3
+# Copiar build\heliot_artefacts\Release\VST3\heliot MOTIFLAB.vst3 a:
+# C:\Program Files\Common Files\VST3\heliot MOTIFLAB.vst3
+```

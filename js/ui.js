@@ -24,6 +24,7 @@ import {
     applyRhythmPreset,
     randomizeMelodyRhythm,
     generateIdeaFromSeed,
+    buildDerivedLayers,
     quantizeNotes,
     flipNotes,
     chopNotes,
@@ -63,10 +64,7 @@ import {
 import {
     recordMidiSeedNote,
     getMidiSeedNotes,
-    analyzeReferenceAudioFile,
-    getFreesoundToken,
-    saveFreesoundToken,
-    fetchFreesoundIdeaSeed
+    analyzeReferenceAudioFile
 } from './idea_fuel.js';
 import { t } from './i18n.js';
 
@@ -280,6 +278,23 @@ function regenerateLocal(saveHist = true) {
     state.baseChords = baseChords;
     state.baseMelody = baseMelody;
     state.selectedNoteIds = [];
+    syncDerivedLayersState();
+}
+
+function syncDerivedLayersState() {
+    const srcChords = state.baseChords.length === state.chords.length ? state.baseChords : state.chords;
+    const { harmonyNotes, effectiveChords } = buildDerivedLayers(state.melody, srcChords, state, nextUid);
+    state.derivedHarmony = harmonyNotes;
+    if (effectiveChords.length === state.chords.length) {
+        state.chords = state.chords.map((c, idx) => ({
+            ...c,
+            bassHits: effectiveChords[idx].bassHits,
+            bassDropStart: effectiveChords[idx].bassDropStart
+        }));
+    }
+    el('layer-oct-btn')?.classList.toggle('active', Boolean(state.layers?.octDown));
+    el('layer-3rd-btn')?.classList.toggle('active', Boolean(state.layers?.harmony3rd));
+    el('layer-808-btn')?.classList.toggle('active', Boolean(state.layers?.bass808Drop));
 }
 
 function syncBaseFromActive() {
@@ -296,6 +311,7 @@ function syncBaseFromActive() {
         jitVel: n.jitVel ?? 0,
         densityTier: 0
     }));
+    syncDerivedLayersState();
 }
 
 function applyKnobExpressionToUI() {
@@ -303,6 +319,7 @@ function applyKnobExpressionToUI() {
     const { chords, melody } = applyCompositionKnobs(state.baseChords, state.baseMelody, state);
     state.chords = chords;
     state.melody = melody;
+    syncDerivedLayersState();
     const validIds = new Set(melody.map(n => n.id));
     state.selectedNoteIds = (state.selectedNoteIds || []).filter(id => validIds.has(id));
     renderPianoRoll();
@@ -315,6 +332,8 @@ function syncControlsFromState() {
     el('vibe-select').value = state.vibe;
     el('sound-select').value = state.sound;
     el('bpm-input').value = state.bpm;
+    const secSel = el('section-select');
+    if (secSel) secSel.value = state.sectionMode || 'auto';
     const barsSel = el('bars-select');
     if (barsSel) {
         const lenStr = String(state.barCount || getBarCount());
@@ -323,6 +342,9 @@ function syncControlsFromState() {
         }
     }
     el('halftime-btn')?.classList.toggle('active', state.halfTime);
+    el('layer-oct-btn')?.classList.toggle('active', Boolean(state.layers?.octDown));
+    el('layer-3rd-btn')?.classList.toggle('active', Boolean(state.layers?.harmony3rd));
+    el('layer-808-btn')?.classList.toggle('active', Boolean(state.layers?.bass808Drop));
     document.querySelectorAll('.struct-btn').forEach(b => b.classList.toggle('active', b.dataset.struct === state.structure));
     ['tone', 'humanize', 'density', 'space'].forEach(k => drawKnob(k, state[k]));
     updateSoundIcon();
@@ -334,6 +356,7 @@ function downloadMidiFile() {
         bpm: state.bpm,
         chords: state.chords,
         melody: state.melody,
+        harmonyNotes: state.derivedHarmony || [],
         halfTime: state.halfTime
     });
     const url = URL.createObjectURL(new Blob([data], { type: 'audio/midi' }));
@@ -363,6 +386,7 @@ function buildDragMidiPayload() {
         bpm: state.bpm,
         chords: state.chords,
         melody: state.melody,
+        harmonyNotes: state.derivedHarmony || [],
         halfTime: state.halfTime
     });
     const filename = getMidiFilename({
@@ -728,7 +752,20 @@ export function renderPianoRoll() {
         });
     }
 
-    if (state.tab === 'all' || state.tab === 'melody' || state.tab === 'velocity') {
+    if (state.tab === 'all' || state.tab === 'melody') {
+        (state.derivedHarmony || []).forEach(ln => {
+            if (ln.midi < MIN_MIDI || ln.midi > MAX_MIDI) return;
+            const d = document.createElement('div');
+            d.className = 'note-block layer';
+            const visualStep = Math.max(0, ln.step + (ln.offset || 0));
+            d.style.left = `${(visualStep / totalBeats) * 100}%`;
+            d.style.width = `${Math.max(0.28, (ln.dur / totalBeats) * 100 - 0.08)}%`;
+            d.style.top = `${((MAX_MIDI - ln.midi) / rows) * 100}%`;
+            d.style.height = `${rowH}%`;
+            if (ln.dur >= 0.24) d.textContent = NOTES[ln.midi % 12];
+            frag.appendChild(d);
+        });
+
         state.melody.forEach(n => {
             melodyMap.set(n.id, n);
             if (n.midi < MIN_MIDI || n.midi > MAX_MIDI) return;
@@ -926,8 +963,6 @@ function setStructure(s) {
 function setTab(t) {
     state.tab = t;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    el('roll-layout').style.height = t === 'velocity' ? '145px' : '228px';
-    el('velocity-wrap').style.height = t === 'velocity' ? '147px' : '64px';
     renderPianoRoll();
 }
 
@@ -959,7 +994,9 @@ function applyPresetFxAction(fx) {
             gate: fx.gate ?? 0.8,
             polyrhythm332: Boolean(fx.polyrhythm332),
             humanize: state.humanize,
-            space: state.space
+            space: state.space,
+            key: state.key,
+            scale: state.scale
         }, nextUid);
     } else if (fx.type === 'chop') {
         const res = chopNotes(state.melody, {
@@ -1170,7 +1207,9 @@ function applyArpModal() {
     state.melody = arpeggiateChords(state.chords, {
         ...arpCfg,
         humanize: state.humanize,
-        space: state.space
+        space: state.space,
+        key: state.key,
+        scale: state.scale
     }, nextUid);
     state.selectedNoteIds = [];
     syncBaseFromActive();
@@ -1180,11 +1219,67 @@ function applyArpModal() {
     showToast(tr('toast_arp', { mode: arpCfg.mode.toUpperCase() }));
 }
 
+function loadUiPrefs() {
+    try {
+        const raw = readStorage(STORAGE_KEYS.UI_PREFS);
+        if (!raw) return { introAnim: true, lightMode: false };
+        const p = JSON.parse(raw);
+        return {
+            introAnim: p.introAnim !== false,
+            lightMode: Boolean(p.lightMode)
+        };
+    } catch {
+        return { introAnim: true, lightMode: false };
+    }
+}
+
+function saveUiPrefs() {
+    writeStorage(STORAGE_KEYS.UI_PREFS, JSON.stringify(state.uiPrefs));
+}
+
+function applyUiPrefs() {
+    const shell = el('vst-shell');
+    if (shell) {
+        shell.classList.toggle('vst-light-mode', Boolean(state.uiPrefs.lightMode));
+    }
+    const introChk = el('pref-intro-anim');
+    const lightChk = el('pref-light-mode');
+    if (introChk) introChk.checked = Boolean(state.uiPrefs.introAnim);
+    if (lightChk) lightChk.checked = Boolean(state.uiPrefs.lightMode);
+}
+
+function playIntroEntranceOnce() {
+    const shell = el('vst-shell');
+    if (!shell || !state.uiPrefs.introAnim || state.uiPrefs.lightMode) return;
+    shell.classList.add('heliot-intro-run');
+    setTimeout(() => shell.classList.remove('heliot-intro-run'), 1100);
+}
+
+function openIntroModal() {
+    const modal = el('intro-modal');
+    const video = el('intro-video');
+    if (!modal || !video) return;
+    video.muted = true;
+    video.volume = 0;
+    video.currentTime = 0;
+    modal.classList.add('show');
+    video.play().catch(() => {});
+}
+
+function closeIntroModal() {
+    const modal = el('intro-modal');
+    const video = el('intro-video');
+    if (video) {
+        video.pause();
+        video.currentTime = 0;
+    }
+    modal?.classList.remove('show');
+}
+
 function openSettingsModal() {
     const langSel = el('lang-select');
     if (langSel) langSel.value = state.lang;
-    const fsInput = el('freesound-key-input');
-    if (fsInput) fsInput.value = getFreesoundToken();
+    applyUiPrefs();
     if (state.chords?.length) renderChords();
     listeningKeyAction = null;
     renderKeybindsUI();
@@ -1657,6 +1752,13 @@ function bindEvents() {
             setStructure(btn.dataset.struct);
         });
     });
+    el('section-select')?.addEventListener('change', (e) => {
+        clearPresetOverrides();
+        state.sectionMode = e.target.value || 'auto';
+        regenerateLocal(true);
+        resetPlayheadPosition();
+        renderAll();
+    });
     el('generate-btn').addEventListener('click', handleGenerateClick);
 
     el('bars-select')?.addEventListener('change', (e) => {
@@ -1724,6 +1826,16 @@ function bindEvents() {
         if (e.target.value) handleApplyRhythmPreset(e.target.value);
     });
     el('rand-rhythm-btn')?.addEventListener('click', handleRandRhythm);
+    const toggleLayer = (layerKey, labelKey) => {
+        state.layers[layerKey] = !state.layers[layerKey];
+        syncDerivedLayersState();
+        renderPianoRoll();
+        const active = Boolean(state.layers[layerKey]);
+        showToast(tr(active ? 'toast_layer_on' : 'toast_layer_off', { name: tr(labelKey) }));
+    };
+    el('layer-oct-btn')?.addEventListener('click', () => toggleLayer('octDown', 'layer_oct'));
+    el('layer-3rd-btn')?.addEventListener('click', () => toggleLayer('harmony3rd', 'layer_3rd'));
+    el('layer-808-btn')?.addEventListener('click', () => toggleLayer('bass808Drop', 'layer_808'));
     el('flip-btn').addEventListener('click', handleFlip);
     el('halftime-btn').addEventListener('click', handleHalfTime);
     el('undo-btn').addEventListener('click', handleUndo);
@@ -1864,8 +1976,7 @@ function bindEvents() {
             writeStorage(STORAGE_KEYS.LANG, state.lang);
             applyLanguage();
         }
-        const fsInput = el('freesound-key-input');
-        if (fsInput) saveFreesoundToken(fsInput.value);
+        saveUiPrefs();
         closeSettingsModal();
         showToast(tr('toast_settings_saved'));
     });
@@ -1888,7 +1999,7 @@ function bindEvents() {
         showToast(tr('toast_settings_saved'));
     });
 
-    // Idea Fuel (Web MIDI Capture Seed, Reference Audio Analyzer, Optional Freesound)
+    // Idea Fuel (Web MIDI Capture Seed, Reference Audio Analyzer)
     el('midi-seed-apply-btn')?.addEventListener('click', () => {
         const seed = getMidiSeedNotes();
         if (!seed.length) return showToast(tr('toast_no_midi_seed'));
@@ -1931,28 +2042,33 @@ function bindEvents() {
         showToast(tr('toast_ref_applied', { bpm: state.bpm, key: `${state.key} ${state.scale}` }));
     });
 
-    el('freesound-key-input')?.addEventListener('change', (e) => saveFreesoundToken(e.target.value));
-    el('freesound-seed-btn')?.addEventListener('click', async () => {
-        saveFreesoundToken(el('freesound-key-input')?.value || '');
-        const statusEl = el('freesound-seed-status');
-        const q = el('freesound-seed-query')?.value || 'dark bell';
-        if (statusEl) statusEl.textContent = '...';
-        const res = await fetchFreesoundIdeaSeed(q);
-        if (!res.ok) {
-            if (statusEl) {
-                statusEl.textContent = res.error === 'NO_TOKEN'
-                    ? 'Set Freesound token above (optional)'
-                    : `Freesound: ${res.error}`;
-            }
-            return;
+    el('pref-intro-anim')?.addEventListener('change', (e) => {
+        state.uiPrefs.introAnim = Boolean(e.target.checked);
+        saveUiPrefs();
+        applyUiPrefs();
+    });
+    el('pref-light-mode')?.addEventListener('change', (e) => {
+        state.uiPrefs.lightMode = Boolean(e.target.checked);
+        saveUiPrefs();
+        applyUiPrefs();
+    });
+    el('watch-intro-btn')?.addEventListener('click', () => {
+        closeSettingsModal();
+        openIntroModal();
+    });
+    el('intro-skip-btn')?.addEventListener('click', closeIntroModal);
+    el('intro-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'intro-modal') closeIntroModal();
+    });
+    el('intro-video')?.addEventListener('ended', closeIntroModal);
+
+    document.addEventListener('visibilitychange', () => {
+        const shell = el('vst-shell');
+        shell?.classList.toggle('vst-paused', document.hidden);
+        if (document.hidden) {
+            const vid = el('intro-video');
+            if (vid && !vid.paused) vid.pause();
         }
-        if (statusEl) statusEl.textContent = `${res.name} → ${res.rhythmPreset}`;
-        state.vibe = res.vibe;
-        syncControlsFromState();
-        handleApplyRhythmPreset(res.rhythmPreset);
-        const rSel = el('rhythm-preset-select');
-        if (rSel) rSel.value = res.rhythmPreset;
-        showToast(tr('toast_freesound_seed', { name: res.name.slice(0, 22) }));
     });
 
     // Global Keyboard Shortcuts (Configurable Keybinds + Piano Roll + Velocity)
@@ -1978,7 +2094,8 @@ function bindEvents() {
         const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
         if (e.key === 'Escape') {
-            if (el('chord-modal').classList.contains('show')) closeChordModal();
+            if (el('intro-modal')?.classList.contains('show')) closeIntroModal();
+            else if (el('chord-modal').classList.contains('show')) closeChordModal();
             else if (el('chop-modal').classList.contains('show')) closeChopModal();
             else if (el('arp-modal').classList.contains('show')) closeArpModal();
             else if (el('settings-modal').classList.contains('show')) closeSettingsModal();
@@ -2191,6 +2308,7 @@ export function initUI() {
     const savedLang = readStorage(STORAGE_KEYS.LANG);
     state.lang = savedLang === 'es' ? 'es' : 'en';
     state.keybinds = loadKeybinds();
+    state.uiPrefs = loadUiPrefs();
 
     buildPianoRollBase();
     bindDelegatedEditors();
@@ -2209,6 +2327,8 @@ export function initUI() {
 
     initKnobs();
     updateSoundIcon();
+    applyUiPrefs();
     applyLanguage();
     bindEvents();
+    playIntroEntranceOnce();
 }

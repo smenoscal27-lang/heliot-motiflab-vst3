@@ -282,7 +282,17 @@
 
                 <!-- STRUCTURE -->
                 <div class="rack-card">
-                    <span class="tiny-label" data-i18n="structure">STRUCTURE</span>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <span class="tiny-label" data-i18n="structure">STRUCTURE</span>
+                        <select id="section-select" class="vst-select" style="height:22px;font-size:9.5px;padding:0 20px 0 6px;" aria-label="Section Profile">
+                            <option value="auto" selected data-i18n="sec_auto">AUTO ARC</option>
+                            <option value="intro" data-i18n="sec_intro">INTRO</option>
+                            <option value="verse" data-i18n="sec_verse">VERSE</option>
+                            <option value="prechorus" data-i18n="sec_prechorus">PRE-CHORUS</option>
+                            <option value="chorus" data-i18n="sec_chorus">CHORUS (HOOK)</option>
+                            <option value="postchorus" data-i18n="sec_postchorus">POST-CHORUS</option>
+                        </select>
+                    </div>
                     <div class="struct-row">
                         <button type="button" class="struct-btn active" data-struct="A-B">A-B</button>
                         <button type="button" class="struct-btn" data-struct="A-B-A-C">A-B-A-C</button>
@@ -391,10 +401,6 @@
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
                             <span data-i18n="tab_chords">CHORDS</span>
                         </button>
-                        <button type="button" class="tab-btn" data-tab="velocity">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="13" width="3" height="7"/><rect x="10" y="8" width="3" height="12"/><rect x="16" y="4" width="3" height="16"/></svg>
-                            <span data-i18n="tab_velocity">VELOCITY</span>
-                        </button>
                     </div>
                     <div class="tools-group">
                         <button type="button" class="tool-btn active" data-tool="select" title="Select / Move / Marquee (V)">↖</button>
@@ -417,6 +423,9 @@
                             <option value="fl_half_pulse">Half-Time Pulse</option>
                         </select>
                         <button type="button" class="tool-btn tool-pill" id="rand-rhythm-btn" title="Randomize Rhythm Only (Shift+R)" data-i18n="tool_rand_rhythm">RAND RHYTHM</button>
+                        <button type="button" class="tool-btn tool-pill" id="layer-oct-btn" title="Toggle Low Octave Layer (-12 st)" data-i18n="layer_oct">-8va</button>
+                        <button type="button" class="tool-btn tool-pill" id="layer-3rd-btn" title="Toggle Diatonic 3rd Harmony Layer" data-i18n="layer_3rd">+3rd</button>
+                        <button type="button" class="tool-btn tool-pill" id="layer-808-btn" title="Toggle 808 / Bass Pre-Drop Silence Gap" data-i18n="layer_808">808 GAP</button>
                         <button type="button" class="tool-btn" id="flip-btn" title="Flip / Reverse Melody (Alt+Y)">⇄</button>
                         <button type="button" class="tool-btn" id="halftime-btn" title="Half-Time 0.5x (Alt+H)">½×</button>
                         <button type="button" class="tool-btn" id="undo-btn" title="Undo (Ctrl+Z)">↶</button>
@@ -477,7 +486,7 @@
 
         <!-- 6. FOOTER -->
         <footer class="bottom-bar">
-            <span data-i18n="footer_tagline">CREATE. COMPOSE. INSPIRE.</span>
+            <span class="footer-brand">heliot MOTIFLAB • VST3</span>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <button type="button" class="webmidi-pill" id="webmidi-status-pill" title="Configure Web MIDI IN / Live MIDI OUT">
                     <span class="webmidi-dot" id="webmidi-dot"></span>
@@ -665,19 +674,34 @@
                 </div>
                 <span class="tiny-label" id="ref-analysis-status" style="font-size:8px;color:#9b9ea8;">—</span>
             </div>
-            <div class="setting-field">
-                <label class="tiny-label" for="freesound-key-input" style="font-size:8px;color:#8e919c;" data-i18n="freesound_opt_lbl">FREESOUND API V2 TOKEN (OPTIONAL)</label>
-                <input type="password" id="freesound-key-input" placeholder="Optional token (stays in localStorage)" autocomplete="off">
-                <div style="display:flex;gap:6px;align-items:center;">
-                    <input type="text" id="freesound-seed-query" placeholder="dark bell, guitar, vocal..." style="flex:1;">
-                    <button type="button" class="modal-btn" id="freesound-seed-btn" data-i18n="freesound_fetch_btn">SEED</button>
-                </div>
-                <span class="tiny-label" id="freesound-seed-status" style="font-size:8px;color:#9b9ea8;"></span>
-            </div>
+        </div>
+
+        <div class="settings-subbox">
+            <span class="tiny-label" style="color:var(--lime);" data-i18n="perf_section">VISUALS &amp; VST3 PERFORMANCE</span>
+            <label class="pref-toggle-row" for="pref-intro-anim">
+                <span class="tiny-label" style="font-size:9px;color:#c8cad3;" data-i18n="pref_intro_anim">Entrance Animation (Floral / Keys)</span>
+                <input type="checkbox" id="pref-intro-anim" checked>
+            </label>
+            <label class="pref-toggle-row" for="pref-light-mode">
+                <span class="tiny-label" style="font-size:9px;color:#c8cad3;" data-i18n="pref_light_mode">Lightweight VST3 Mode (Low CPU)</span>
+                <input type="checkbox" id="pref-light-mode">
+            </label>
+            <button type="button" class="modal-btn" id="watch-intro-btn" data-i18n="watch_intro_btn">PREVIEW INTRO CLIP</button>
         </div>
 
         <div class="modal-actions">
             <button type="button" class="modal-btn primary" id="settings-save-btn" data-i18n="save_close">SAVE &amp; CLOSE</button>
+        </div>
+    </div>
+</div>
+
+<!-- Skippable Muted Intro Splash Modal (No audio stream) -->
+<div class="chord-modal-backdrop" id="intro-modal">
+    <div class="intro-modal">
+        <video id="intro-video" class="intro-video" src="./assets/heliot_intro_muted.mp4" muted playsinline preload="none"></video>
+        <div class="modal-actions" style="justify-content:space-between;align-items:center;">
+            <span class="tiny-label" style="color:#8e919c;">heliot — MOTIFLAB</span>
+            <button type="button" class="modal-btn primary" id="intro-skip-btn" data-i18n="intro_skip">SKIP INTRO</button>
         </div>
     </div>
 </div>
