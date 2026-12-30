@@ -1866,12 +1866,12 @@ body {
 .rack-sound-tone {
     flex-direction: row !important;
     align-items: stretch !important;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 8px;
+    padding: 8px 10px;
 }
 
 .sound-half {
-    flex: 1.25;
+    flex: 1.7;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -1879,12 +1879,12 @@ body {
 }
 
 .tone-half {
-    flex: 0.75;
+    flex: 0.65;
     display: flex;
     align-items: center;
     justify-content: center;
     border-left: 1px solid #253437;
-    padding-left: 10px;
+    padding-left: 8px;
 }
 
 .knobs-cards-group {
@@ -2305,15 +2305,20 @@ body {
         box-shadow: 0 5px 14px rgba(18, 25, 27, 0.22);
     }
 
+    .vst-shell:not(.minimized) .sound-row {
+        gap: 6px;
+    }
+
     .vst-shell:not(.minimized) .sound-badge {
-        width: 40px;
-        height: 40px;
+        width: 36px;
+        height: 36px;
     }
 
     .vst-shell:not(.minimized) .sound-half .vst-select {
         font-size: 10.5px;
-        padding: 0 20px 0 8px;
+        padding: 0 22px 0 7px;
         min-width: 0;
+        background-position: right 6px center;
     }
 
     .vst-shell:not(.minimized) .knob-svg {
@@ -2322,8 +2327,8 @@ body {
     }
 
     .vst-shell:not(.minimized) .knob-svg.knob-lg {
-        width: 58px;
-        height: 58px;
+        width: 48px;
+        height: 48px;
     }
 
     .vst-shell:not(.minimized) .generate-wrap {
