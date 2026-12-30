@@ -1,0 +1,23 @@
+# Environment & local secrets
+.env
+.env.*
+*.key
+secrets.*
+local_tokens.json
+
+# Dependencies & build artifacts
+node_modules/
+build/
+dist/
+*.vst3
+*.dll
+*.pdb
+
+# Python / OS / Logs
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

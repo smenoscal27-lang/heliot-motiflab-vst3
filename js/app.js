@@ -1,0 +1,19 @@
+import { state, nextUid } from './state.js';
+import { installAudioUnlock } from './audio.js';
+import { generateCompositionData } from './theory.js';
+import { initUI, renderAll } from './ui.js';
+
+function bootstrap() {
+    installAudioUnlock();
+    initUI();
+    const { chords, melody } = generateCompositionData(state, nextUid);
+    state.chords = chords;
+    state.melody = melody;
+    renderAll();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+    bootstrap();
+}
