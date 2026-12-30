@@ -46,11 +46,11 @@ body {
 .font-brand { font-family: 'Space Grotesk', sans-serif; }
 .font-marker { font-family: 'Permanent Marker', 'Anton', cursive; }
 
-/* Main VST3 Retro Botanical Cream-Paper Frame */
+/* Main VST3 Retro Botanical Cream-Paper / Live Video Frame */
 .vst-shell {
     position: relative;
     width: 100%;
-    max-width: 1080px;
+    max-width: 1152px;
     background:
         radial-gradient(circle at 15% 18%, rgba(255, 252, 244, 0.65), transparent 44%),
         radial-gradient(circle at 84% 78%, rgba(214, 206, 184, 0.52), transparent 46%),
@@ -65,6 +65,16 @@ body {
     transition: max-height 0.2s ease;
 }
 
+.vst-bg-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    z-index: 3;
+}
+
 .vst-shell.vst-paused * {
     animation-play-state: paused !important;
 }
@@ -74,7 +84,11 @@ body {
 }
 
 .vst-shell.vst-light-mode::before,
-.vst-shell.vst-light-mode .retro-bg-collage {
+.vst-shell.vst-light-mode .vst-bg-video {
+    display: none;
+}
+
+.vst-shell.minimized .vst-bg-video {
     display: none;
 }
 
@@ -123,8 +137,7 @@ body {
 }
 
 .vst-shell.heliot-intro-run:not(.vst-light-mode) .generate-wrap,
-.vst-shell.heliot-intro-run:not(.vst-light-mode) .piano-keys,
-.vst-shell.heliot-intro-run:not(.vst-light-mode) .top-bar {
+.vst-shell.heliot-intro-run:not(.vst-light-mode) .piano-keys {
     will-change: transform, opacity;
     animation: heliotAccentIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -146,7 +159,7 @@ body {
 
 .vst-inner {
     position: relative;
-    z-index: 3;
+    z-index: 5;
 }
 
 /* Retro Checkerboards & Sage-Teal Halftones */
@@ -227,7 +240,7 @@ body {
     opacity: 0.5;
 }
 
-/* Vintage Engraved Crimson Lilies */
+/* Vintage Engraved Crimson Lilies (Fallback layer below video stage) */
 .lily-top-right {
     position: absolute;
     top: -12px;
@@ -235,7 +248,7 @@ body {
     width: 315px;
     height: 192px;
     pointer-events: none;
-    z-index: 2;
+    z-index: 1;
     opacity: 0.95;
 }
 
@@ -246,7 +259,7 @@ body {
     width: 172px;
     height: 268px;
     pointer-events: none;
-    z-index: 2;
+    z-index: 1;
     opacity: 0.96;
 }
 
@@ -260,7 +273,7 @@ body {
     flex-direction: column;
     align-items: center;
     pointer-events: none;
-    z-index: 2;
+    z-index: 1;
 }
 
 .kanji-vertical {
@@ -290,7 +303,7 @@ body {
     line-height: 1.45;
     color: #213734;
     pointer-events: none;
-    z-index: 2;
+    z-index: 1;
     opacity: 0.85;
 }
 
@@ -1415,6 +1428,16 @@ body {
     color: #192626;
 }
 
+.footer-version {
+    background: #13181b;
+    color: var(--ivory);
+    border: 1px solid #2b3538;
+    border-radius: 3px;
+    padding: 3px 7px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+}
+
 .footer-brand {
     color: #1e3330;
     font-weight: 700;
@@ -1807,8 +1830,242 @@ body {
     transform: translateY(0);
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 880px) {
+/* Responsive Breakpoints & Desktop 16:9 Live-Video Alignment */
+@media (min-width: 961px) {
+    .vst-shell:not(.minimized) {
+        aspect-ratio: 16 / 9;
+    }
+
+    .vst-shell:not(.minimized) .vst-inner {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    .vst-shell:not(.minimized) .win-controls {
+        position: absolute;
+        top: 0.9%;
+        right: 1.3%;
+    }
+
+    .vst-shell:not(.minimized) .win-controls .win-btn {
+        width: 22px;
+        height: 20px;
+    }
+
+    .vst-shell:not(.minimized) .top-bar {
+        padding: 0;
+        display: block;
+        position: static;
+    }
+
+    .vst-shell:not(.minimized) .brand-wrap {
+        position: absolute;
+        left: 1.7%;
+        top: 1.1%;
+        width: 17.8%;
+        height: 39.2%;
+        gap: 2px;
+    }
+
+    .vst-shell:not(.minimized) .brand-crest-box {
+        width: 100%;
+        height: 54%;
+        justify-content: center;
+        padding: 6px 10px;
+    }
+
+    .vst-shell:not(.minimized) .brand-orbit-logo {
+        width: 64px;
+        height: 46px;
+    }
+
+    .vst-shell:not(.minimized) .brand-title {
+        font-size: 20px;
+    }
+
+    .vst-shell:not(.minimized) .brand-sub-stack {
+        width: 90%;
+        flex: 1;
+        background: #ede6d6;
+        padding: 6px 6px 10px;
+        border-radius: 2px;
+    }
+
+    .vst-shell:not(.minimized) .transport-cluster {
+        position: absolute;
+        left: 26.8%;
+        top: 2.8%;
+        width: 36.4%;
+        height: 12.6%;
+        margin: 0;
+        padding: 6px 12px;
+        justify-content: space-between;
+    }
+
+    .vst-shell:not(.minimized) .preset-cluster {
+        position: absolute;
+        left: 64.8%;
+        right: 1.2%;
+        top: 5.5%;
+        height: 12.2%;
+        margin: 0;
+        padding: 5px 8px;
+        align-items: center;
+    }
+
+    .vst-shell:not(.minimized) .preset-cluster .vst-select {
+        height: 28px;
+        font-size: 11px;
+    }
+
+    .vst-shell:not(.minimized) .preset-cluster .icon-btn {
+        width: 30px;
+        height: 30px;
+    }
+
+    .vst-shell:not(.minimized) .section-box {
+        position: absolute;
+        left: 21.2%;
+        right: 16.2%;
+        top: 15.8%;
+        height: 15.6%;
+        margin: 0;
+        padding: 7px 12px 8px;
+    }
+
+    .vst-shell:not(.minimized) .section-box .vst-select {
+        height: 28px;
+        font-size: 11px;
+    }
+
+    .vst-shell:not(.minimized) .section-box .field-ico-box {
+        width: 20px;
+        height: 20px;
+    }
+
+    .vst-shell:not(.minimized) .mid-rack {
+        position: absolute;
+        left: 17.1%;
+        right: 1.4%;
+        top: 32.1%;
+        height: 17.2%;
+        margin: 0;
+        gap: 8px;
+        grid-template-columns: 1.65fr 1.6fr 1.9fr 1.12fr;
+    }
+
+    .vst-shell:not(.minimized) .rack-card {
+        padding: 6px 10px;
+    }
+
+    .vst-shell:not(.minimized) .sound-badge {
+        width: 40px;
+        height: 40px;
+    }
+
+    .vst-shell:not(.minimized) .knob-svg {
+        width: 38px;
+        height: 38px;
+    }
+
+    .vst-shell:not(.minimized) .knob-svg.knob-lg {
+        width: 42px;
+        height: 42px;
+    }
+
+    .vst-shell:not(.minimized) .generate-wrap {
+        padding: 0;
+        height: 100%;
+    }
+
+    .vst-shell:not(.minimized) .generate-btn {
+        height: 100%;
+    }
+
+    .vst-shell:not(.minimized) .chord-strip-wrap {
+        position: absolute;
+        left: 17.1%;
+        right: 1.4%;
+        top: 50.0%;
+        height: 11.7%;
+        margin: 0;
+        padding: 4px 10px 6px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    .vst-shell:not(.minimized) .chord-row {
+        margin-top: 2px;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .vst-shell:not(.minimized) .chord-card {
+        padding: 3px 10px;
+    }
+
+    .vst-shell:not(.minimized) .chord-name {
+        font-size: 14px;
+    }
+
+    .vst-shell:not(.minimized) .editor-wrap {
+        position: absolute;
+        left: 14.5%;
+        right: 1.4%;
+        top: 62.2%;
+        bottom: 5.0%;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .vst-shell:not(.minimized) .editor-bar {
+        padding: 3px 6px;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .vst-shell:not(.minimized) .tab-btn {
+        height: 24px;
+        padding: 0 9px;
+        font-size: 9px;
+    }
+
+    .vst-shell:not(.minimized) .drag-midi-bar {
+        padding: 3px 8px;
+        flex-shrink: 0;
+    }
+
+    .vst-shell:not(.minimized) .roll-layout {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+    }
+
+    .vst-shell:not(.minimized) .velocity-wrap {
+        height: 36px;
+        flex-shrink: 0;
+    }
+
+    .vst-shell:not(.minimized) .bottom-bar {
+        position: absolute;
+        left: 17.5%;
+        right: 1.5%;
+        bottom: 0.7%;
+        height: 4.3%;
+        padding: 0;
+        margin: 0;
+        align-items: center;
+    }
+}
+
+@media (max-width: 960px) {
+    .vst-bg-video {
+        display: none;
+    }
     .section-box,
     .mid-rack,
     .chord-strip-wrap,

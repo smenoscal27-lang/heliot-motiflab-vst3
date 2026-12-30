@@ -10,7 +10,10 @@
 <body>
 
 <div class="vst-shell" id="vst-shell">
-    <!-- Retro Halftone, Checkerboard & Cream Paper Collage Backdrop -->
+    <!-- Muted Live Stage Video (16:9, zero audio stream; hidden cleanly in Lightweight Mode) -->
+    <video id="bg-stage-video" class="vst-bg-video" src="./gemini_generated_video_297ba192.mp4" autoplay loop muted playsinline preload="auto" aria-hidden="true"></video>
+
+    <!-- Static Cream Paper / Botanical SVG Fallback (visible when Lightweight VST3 Mode is ON or narrow screens) -->
     <div class="retro-bg-collage" aria-hidden="true">
         <div class="checker-strip checker-top"></div>
         <div class="checker-strip checker-left-mid"></div>
@@ -509,7 +512,7 @@
                     <span class="midi-dot"></span>
                     <span style="letter-spacing:0.12em;" data-i18n="midi_out_btn">MIDI OUT</span>
                 </button>
-                <span style="color:#8b8e98;letter-spacing:0.08em;">v1.3.0</span>
+                <span class="footer-version">v1.3.0</span>
             </div>
         </footer>
     </div>
@@ -711,7 +714,7 @@
 <!-- Skippable Muted Intro Splash Modal (No audio stream) -->
 <div class="chord-modal-backdrop" id="intro-modal">
     <div class="intro-modal">
-        <video id="intro-video" class="intro-video" src="./assets/heliot_intro_muted.mp4" muted playsinline preload="none"></video>
+        <video id="intro-video" class="intro-video" src="./gemini_generated_video_297ba192.mp4" muted playsinline preload="none"></video>
         <div class="modal-actions" style="justify-content:space-between;align-items:center;">
             <span class="tiny-label" style="color:#8e919c;">heliot — MOTIFLAB</span>
             <button type="button" class="modal-btn primary" id="intro-skip-btn" data-i18n="intro_skip">SKIP INTRO</button>

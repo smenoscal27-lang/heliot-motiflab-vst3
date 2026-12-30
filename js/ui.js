@@ -1242,6 +1242,16 @@ function applyUiPrefs() {
     if (shell) {
         shell.classList.toggle('vst-light-mode', Boolean(state.uiPrefs.lightMode));
     }
+    const bgVid = el('bg-stage-video');
+    if (bgVid) {
+        bgVid.muted = true;
+        bgVid.volume = 0;
+        if (state.uiPrefs.lightMode || !state.uiPrefs.introAnim || document.hidden) {
+            if (!bgVid.paused) bgVid.pause();
+        } else {
+            bgVid.play().catch(() => {});
+        }
+    }
     const introChk = el('pref-intro-anim');
     const lightChk = el('pref-light-mode');
     if (introChk) introChk.checked = Boolean(state.uiPrefs.introAnim);
@@ -2065,9 +2075,15 @@ function bindEvents() {
     document.addEventListener('visibilitychange', () => {
         const shell = el('vst-shell');
         shell?.classList.toggle('vst-paused', document.hidden);
+        const bgVid = el('bg-stage-video');
         if (document.hidden) {
             const vid = el('intro-video');
             if (vid && !vid.paused) vid.pause();
+            if (bgVid && !bgVid.paused) bgVid.pause();
+        } else if (bgVid && !state.uiPrefs.lightMode && state.uiPrefs.introAnim) {
+            bgVid.muted = true;
+            bgVid.volume = 0;
+            bgVid.play().catch(() => {});
         }
     });
 
