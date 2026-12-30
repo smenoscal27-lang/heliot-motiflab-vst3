@@ -5,7 +5,22 @@ export const SUBSTEPS_PER_LOOP = 64;
 
 export const STORAGE_KEYS = {
     PRESET: 'heliot_saved_preset',
-    LANG: 'heliot_lang'
+    LANG: 'heliot_lang',
+    KEYBINDS: 'heliot_keybinds',
+    FREESOUND_TOKEN: 'heliot_freesound_token'
+};
+
+export const DEFAULT_KEYBINDS = {
+    playStop:     'Space',
+    generate:     'KeyG',
+    randRhythm:   'Shift+KeyR',
+    chop:         'Alt+KeyU',
+    arp:          'Alt+KeyA',
+    flip:         'Alt+KeyY',
+    halfTime:     'Alt+KeyH',
+    quantizeDrag: 'Alt+KeyQ',
+    undo:         'Ctrl+KeyZ',
+    redo:         'Ctrl+KeyY'
 };
 
 export const DEFAULT_KNOBS = {
@@ -25,6 +40,7 @@ export const state = {
     structure: 'A-B',
     barCount: 4,
     rollZoom: 1,
+    rhythmPreset: '',
     tone: DEFAULT_KNOBS.tone,
     humanize: DEFAULT_KNOBS.humanize,
     density: DEFAULT_KNOBS.density,
@@ -39,6 +55,7 @@ export const state = {
     baseChords: [],
     baseMelody: [],
     selectedNoteIds: [],
+    keybinds: { ...DEFAULT_KEYBINDS },
     isPlaying: false
 };
 

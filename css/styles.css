@@ -1366,8 +1366,10 @@ body {
 .chord-modal input:focus { border-color: var(--lime); }
 
 .settings-modal {
-    width: 420px;
+    width: 470px;
     max-width: 94vw;
+    max-height: 88vh;
+    overflow-y: auto;
     background: #16171b;
     border: 1px solid var(--purple-bright);
     border-radius: 6px;
@@ -1376,6 +1378,76 @@ body {
     display: flex;
     flex-direction: column;
     gap: 12px;
+}
+
+.rhythm-select {
+    height: 26px;
+    font-size: 10px;
+    padding: 0 22px 0 8px;
+    min-width: 112px;
+    border-color: rgba(157, 117, 240, 0.45);
+}
+
+.keybinds-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.keybind-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    background: #0d0e11;
+    border: 1px solid #262832;
+    border-radius: 4px;
+}
+
+.keybind-row.conflict {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.08);
+}
+
+.keybind-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    color: #c8cad3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.keybind-btn {
+    height: 22px;
+    min-width: 68px;
+    padding: 0 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border-mid);
+    background: #181a21;
+    color: var(--lime);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.keybind-btn.listening {
+    border-color: var(--purple-bright);
+    background: rgba(157, 117, 240, 0.2);
+    color: #fff;
+}
+
+.keybind-conflict {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 4px;
+    padding: 4px 8px;
 }
 
 .settings-subbox {

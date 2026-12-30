@@ -405,6 +405,18 @@
                         <button type="button" class="tool-btn tool-pill" id="arp-btn" title="Arpeggiator (Alt+A)" data-i18n="tool_arp">ARP</button>
                         <button type="button" class="tool-btn tool-pill" id="strum-btn" title="Strum Chords (Alt+S)" data-i18n="tool_strum">STRUM</button>
                         <button type="button" class="tool-btn tool-pill" id="rand-btn" title="Randomize Notes & Velocity (Alt+R)" data-i18n="tool_rand">RAND</button>
+                        <select id="rhythm-preset-select" class="vst-select rhythm-select" aria-label="FL Rhythm Preset" title="Apply FL Studio Rhythm onto Current Melody">
+                            <option value="" data-i18n="rhythm_preset_opt">RHYTHM...</option>
+                            <option value="fl_trap_hh_roll">Trap Roll 1/16T</option>
+                            <option value="fl_drill_glide">Drill Bounce</option>
+                            <option value="fl_reggaeton_332">Reggaetón 3-3-2</option>
+                            <option value="fl_dembow_sync">Dembow Sync</option>
+                            <option value="fl_afro_swing">Afro Swing</option>
+                            <option value="fl_pluggnb_float">Pluggnb Float</option>
+                            <option value="fl_lofi_chops">Lo-Fi Chops</option>
+                            <option value="fl_half_pulse">Half-Time Pulse</option>
+                        </select>
+                        <button type="button" class="tool-btn tool-pill" id="rand-rhythm-btn" title="Randomize Rhythm Only (Shift+R)" data-i18n="tool_rand_rhythm">RAND RHYTHM</button>
                         <button type="button" class="tool-btn" id="flip-btn" title="Flip / Reverse Melody (Alt+Y)">⇄</button>
                         <button type="button" class="tool-btn" id="halftime-btn" title="Half-Time 0.5x (Alt+H)">½×</button>
                         <button type="button" class="tool-btn" id="undo-btn" title="Undo (Ctrl+Z)">↶</button>
@@ -623,6 +635,44 @@
                 <select id="midi-out-select" class="vst-select">
                     <option value="none">Disabled (Web Audio only)</option>
                 </select>
+            </div>
+        </div>
+
+        <div class="settings-subbox">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span class="tiny-label" style="color:var(--lime);" data-i18n="keybinds_section">KEYBOARD SHORTCUTS</span>
+                <button type="button" class="modal-btn" id="keybinds-reset-btn" style="height:22px;padding:0 8px;font-size:9px;" data-i18n="keybinds_reset">RESET TO DEFAULT</button>
+            </div>
+            <div class="keybind-conflict" id="keybind-conflict-msg" hidden></div>
+            <div class="keybinds-list" id="keybinds-list"></div>
+        </div>
+
+        <div class="settings-subbox">
+            <span class="tiny-label" style="color:var(--purple-bright);" data-i18n="idea_fuel_section">IDEA FUEL (OPTIONAL)</span>
+            <div class="setting-field">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span class="tiny-label" style="font-size:8px;color:#8e919c;" data-i18n="midi_seed_lbl">WEB MIDI LIVE CAPTURE SEED</span>
+                    <span class="tiny-label" id="midi-seed-count" style="color:var(--lime);font-size:8px;">0 notes</span>
+                </div>
+                <button type="button" class="modal-btn" id="midi-seed-apply-btn" data-i18n="midi_seed_apply">RESPOND MOTIF</button>
+            </div>
+            <div class="setting-field">
+                <label class="tiny-label" for="ref-audio-input" style="font-size:8px;color:#8e919c;" data-i18n="ref_audio_lbl">REFERENCE AUDIO ANALYSIS (BPM / KEY)</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="file" id="ref-audio-input" accept="audio/*" hidden>
+                    <button type="button" class="modal-btn" id="ref-audio-btn" style="flex:1;" data-i18n="ref_audio_btn">ANALYZE AUDIO</button>
+                    <button type="button" class="modal-btn primary" id="ref-apply-btn" hidden data-i18n="ref_apply_btn">APPLY SEED</button>
+                </div>
+                <span class="tiny-label" id="ref-analysis-status" style="font-size:8px;color:#9b9ea8;">—</span>
+            </div>
+            <div class="setting-field">
+                <label class="tiny-label" for="freesound-key-input" style="font-size:8px;color:#8e919c;" data-i18n="freesound_opt_lbl">FREESOUND API V2 TOKEN (OPTIONAL)</label>
+                <input type="password" id="freesound-key-input" placeholder="Optional token (stays in localStorage)" autocomplete="off">
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="text" id="freesound-seed-query" placeholder="dark bell, guitar, vocal..." style="flex:1;">
+                    <button type="button" class="modal-btn" id="freesound-seed-btn" data-i18n="freesound_fetch_btn">SEED</button>
+                </div>
+                <span class="tiny-label" id="freesound-seed-status" style="font-size:8px;color:#9b9ea8;"></span>
             </div>
         </div>
 

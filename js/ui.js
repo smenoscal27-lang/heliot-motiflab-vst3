@@ -2,6 +2,7 @@ import {
     MIN_MIDI,
     MAX_MIDI,
     DEFAULT_KNOBS,
+    DEFAULT_KEYBINDS,
     STORAGE_KEYS,
     state,
     nextUid,
@@ -20,6 +21,9 @@ import {
     parseChordString,
     generateCompositionData,
     applyCompositionKnobs,
+    applyRhythmPreset,
+    randomizeMelodyRhythm,
+    generateIdeaFromSeed,
     quantizeNotes,
     flipNotes,
     chopNotes,
@@ -35,6 +39,7 @@ import {
     deleteSelectedNotes
 } from './theory.js';
 import {
+    ensureAudio,
     auditionChord,
     auditionNote,
     startLiveNote,
@@ -55,6 +60,14 @@ import {
     sendLiveMidiNote,
     stopAllLiveMidi
 } from './webmidi.js';
+import {
+    recordMidiSeedNote,
+    getMidiSeedNotes,
+    analyzeReferenceAudioFile,
+    getFreesoundToken,
+    saveFreesoundToken,
+    fetchFreesoundIdeaSeed
+} from './idea_fuel.js';
 import { t } from './i18n.js';
 
 const SOUND_ICONS = {
@@ -77,14 +90,146 @@ const SNAP_KEYS = {
     5: { val: 0.1667, label: '1/16T' }
 };
 
+const KEYBIND_ORDER = [
+    'playStop', 'generate', 'randRhythm', 'chop', 'arp',
+    'flip', 'halfTime', 'quantizeDrag', 'undo', 'redo'
+];
+
 let toastTimer = null;
 let editingChordIndex = null;
 let visBars = [];
 let lastWebMidiStatus = null;
 let currentDragMidi = null;
+let listeningKeyAction = null;
+let lastRefAnalysis = null;
 
 function tr(key, vars = {}) {
     return t(state.lang, key, vars);
+}
+
+function loadKeybinds() {
+    try {
+        const raw = readStorage(STORAGE_KEYS.KEYBINDS);
+        if (!raw) return { ...DEFAULT_KEYBINDS };
+        const parsed = JSON.parse(raw);
+        return { ...DEFAULT_KEYBINDS, ...parsed };
+    } catch {
+        return { ...DEFAULT_KEYBINDS };
+    }
+}
+
+function saveKeybinds() {
+    writeStorage(STORAGE_KEYS.KEYBINDS, JSON.stringify(state.keybinds));
+}
+
+function eventToCombo(e) {
+    const modKeys = ['Control', 'Alt', 'Shift', 'Meta', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight'];
+    if (modKeys.includes(e.key) || modKeys.includes(e.code)) return null;
+
+    let base = e.code || '';
+    if (!base) {
+        if (e.key === ' ' || e.key === 'Spacebar') base = 'Space';
+        else if (/^[a-z]$/i.test(e.key)) base = `Key${e.key.toUpperCase()}`;
+        else if (/^[0-9]$/.test(e.key)) base = `Digit${e.key}`;
+        else base = e.key;
+    }
+    const parts = [];
+    if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+    parts.push(base);
+    return parts.join('+');
+}
+
+function formatKeyCombo(combo) {
+    if (!combo) return '—';
+    return combo
+        .replace(/Key([A-Z])/g, '$1')
+        .replace(/Digit([0-9])/g, '$1');
+}
+
+function findKeybindConflicts(kb) {
+    const byCombo = new Map();
+    KEYBIND_ORDER.forEach(action => {
+        const combo = kb[action];
+        if (!combo) return;
+        if (!byCombo.has(combo)) byCombo.set(combo, []);
+        byCombo.get(combo).push(action);
+    });
+    const conflictedActions = new Set();
+    const conflictCombos = [];
+    byCombo.forEach((actions, combo) => {
+        if (actions.length > 1) {
+            conflictCombos.push(formatKeyCombo(combo));
+            actions.forEach(a => conflictedActions.add(a));
+        }
+    });
+    return { conflictedActions, conflictCombos };
+}
+
+function renderKeybindsUI() {
+    const listEl = el('keybinds-list');
+    const warnEl = el('keybind-conflict-msg');
+    const { conflictedActions, conflictCombos } = findKeybindConflicts(state.keybinds);
+
+    if (warnEl) {
+        warnEl.hidden = conflictCombos.length === 0;
+        if (conflictCombos.length > 0) {
+            warnEl.textContent = tr('keybind_conflict', { combo: conflictCombos.join(', ') });
+        }
+    }
+
+    if (listEl) {
+        listEl.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        KEYBIND_ORDER.forEach(action => {
+            const row = document.createElement('div');
+            row.className = `keybind-row${conflictedActions.has(action) ? ' conflict' : ''}`;
+
+            const lbl = document.createElement('span');
+            lbl.className = 'keybind-name';
+            lbl.textContent = tr(`kb_${action}`);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `keybind-btn${listeningKeyAction === action ? ' listening' : ''}`;
+            btn.dataset.kbAction = action;
+            btn.textContent = listeningKeyAction === action
+                ? tr('keybind_press')
+                : formatKeyCombo(state.keybinds[action]);
+
+            row.appendChild(lbl);
+            row.appendChild(btn);
+            frag.appendChild(row);
+        });
+        listEl.appendChild(frag);
+    }
+
+    // Keep action tooltips synced with user's configured shortcuts
+    const tipMap = {
+        'play-btn': `Play / Pause (${formatKeyCombo(state.keybinds.playStop)})`,
+        'generate-btn': `${tr('generate')} (${formatKeyCombo(state.keybinds.generate)})`,
+        'rand-rhythm-btn': `${tr('tool_rand_rhythm')} (${formatKeyCombo(state.keybinds.randRhythm)})`,
+        'chop-btn': `Chop / Slicer (${formatKeyCombo(state.keybinds.chop)})`,
+        'arp-btn': `Arpeggiator (${formatKeyCombo(state.keybinds.arp)})`,
+        'flip-btn': `Flip / Reverse (${formatKeyCombo(state.keybinds.flip)})`,
+        'halftime-btn': `Half-Time 0.5x (${formatKeyCombo(state.keybinds.halfTime)})`,
+        'quantize-btn': `Quantize + Drag .mid (${formatKeyCombo(state.keybinds.quantizeDrag)})`,
+        'undo-btn': `Undo (${formatKeyCombo(state.keybinds.undo)})`,
+        'redo-btn': `Redo (${formatKeyCombo(state.keybinds.redo)})`
+    };
+    Object.entries(tipMap).forEach(([id, title]) => {
+        const node = el(id);
+        if (node) node.title = title;
+    });
+}
+
+function updateMidiSeedBadge() {
+    const badge = el('midi-seed-count');
+    if (badge) {
+        const count = getMidiSeedNotes().length;
+        badge.textContent = `${count} notes`;
+    }
 }
 
 const keyElsByMidi = new Map();
@@ -261,6 +406,8 @@ function applyLanguage() {
     const langSel = el('lang-select');
     if (langSel) langSel.value = state.lang;
     if (state.chords?.length) renderChords();
+    renderKeybindsUI();
+    updateMidiSeedBadge();
     if (editingChordIndex !== null) {
         const titleEl = el('chord-modal-title');
         if (titleEl) titleEl.textContent = tr('chord_edit_title', { n: editingChordIndex + 1 });
@@ -1036,12 +1183,18 @@ function applyArpModal() {
 function openSettingsModal() {
     const langSel = el('lang-select');
     if (langSel) langSel.value = state.lang;
+    const fsInput = el('freesound-key-input');
+    if (fsInput) fsInput.value = getFreesoundToken();
     if (state.chords?.length) renderChords();
+    listeningKeyAction = null;
+    renderKeybindsUI();
+    updateMidiSeedBadge();
     refreshWebMIDI().then(renderWebMidiUI);
     el('settings-modal').classList.add('show');
 }
 
 function closeSettingsModal() {
+    listeningKeyAction = null;
     el('settings-modal').classList.remove('show');
 }
 
@@ -1049,10 +1202,41 @@ function closeSettingsModal() {
 // TOOLBAR & KEYBOARD ACTION HANDLERS
 // ================================================================
 function handleGenerateClick() {
+    state.rhythmPreset = '';
+    const rSel = el('rhythm-preset-select');
+    if (rSel) rSel.value = '';
     regenerateLocal(true);
     resetPlayheadPosition();
     renderAll();
     showToast(`Generated • ${state.vibe.toUpperCase()} • ${state.key} ${state.scale.replace('_', ' ')} (${getBarCount()}B)`);
+}
+
+function handleApplyRhythmPreset(presetId) {
+    if (!presetId || !state.chords.length) return;
+    pushHistory();
+    const res = applyRhythmPreset(state.melody, state.chords, presetId, state, nextUid);
+    state.rhythmPreset = presetId;
+    state.melody = res.notes;
+    state.selectedNoteIds = [];
+    syncBaseFromActive();
+    renderPianoRoll();
+    renderVelocity();
+    showToast(tr('toast_rhythm_applied', { name: res.name || presetId }));
+}
+
+function handleRandRhythm() {
+    if (!state.chords.length) return;
+    pushHistory();
+    const res = randomizeMelodyRhythm(state.melody, state.chords, state, nextUid);
+    state.rhythmPreset = '';
+    const rSel = el('rhythm-preset-select');
+    if (rSel) rSel.value = '';
+    state.melody = res.notes;
+    state.selectedNoteIds = [];
+    syncBaseFromActive();
+    renderPianoRoll();
+    renderVelocity();
+    showToast(tr('toast_rand_rhythm'));
 }
 
 function handleUndo() {
@@ -1536,6 +1720,10 @@ function bindEvents() {
     el('arp-btn').addEventListener('click', openArpModal);
     el('strum-btn').addEventListener('click', handleStrum);
     el('rand-btn').addEventListener('click', handleRandomize);
+    el('rhythm-preset-select')?.addEventListener('change', (e) => {
+        if (e.target.value) handleApplyRhythmPreset(e.target.value);
+    });
+    el('rand-rhythm-btn')?.addEventListener('click', handleRandRhythm);
     el('flip-btn').addEventListener('click', handleFlip);
     el('halftime-btn').addEventListener('click', handleHalfTime);
     el('undo-btn').addEventListener('click', handleUndo);
@@ -1676,6 +1864,8 @@ function bindEvents() {
             writeStorage(STORAGE_KEYS.LANG, state.lang);
             applyLanguage();
         }
+        const fsInput = el('freesound-key-input');
+        if (fsInput) saveFreesoundToken(fsInput.value);
         closeSettingsModal();
         showToast(tr('toast_settings_saved'));
     });
@@ -1683,8 +1873,107 @@ function bindEvents() {
         if (e.target.id === 'settings-modal') closeSettingsModal();
     });
 
-    // Global Keyboard Shortcuts (Piano Roll + Velocity)
+    // Configurable Keybinds UI
+    el('keybinds-list')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.keybind-btn');
+        if (!btn) return;
+        listeningKeyAction = btn.dataset.kbAction;
+        renderKeybindsUI();
+    });
+    el('keybinds-reset-btn')?.addEventListener('click', () => {
+        listeningKeyAction = null;
+        state.keybinds = { ...DEFAULT_KEYBINDS };
+        saveKeybinds();
+        renderKeybindsUI();
+        showToast(tr('toast_settings_saved'));
+    });
+
+    // Idea Fuel (Web MIDI Capture Seed, Reference Audio Analyzer, Optional Freesound)
+    el('midi-seed-apply-btn')?.addEventListener('click', () => {
+        const seed = getMidiSeedNotes();
+        if (!seed.length) return showToast(tr('toast_no_midi_seed'));
+        pushHistory();
+        state.melody = generateIdeaFromSeed(seed, state.chords, state, nextUid);
+        state.selectedNoteIds = [];
+        syncBaseFromActive();
+        renderPianoRoll();
+        renderVelocity();
+        closeSettingsModal();
+        showToast(tr('toast_midi_seed'));
+    });
+
+    el('ref-audio-btn')?.addEventListener('click', () => el('ref-audio-input')?.click());
+    el('ref-audio-input')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const statusEl = el('ref-analysis-status');
+        if (statusEl) statusEl.textContent = '...';
+        try {
+            const res = await analyzeReferenceAudioFile(file, ensureAudio());
+            lastRefAnalysis = res;
+            if (statusEl) statusEl.textContent = `${res.bpm} BPM • ${res.key} ${res.scale}`;
+            const applyBtn = el('ref-apply-btn');
+            if (applyBtn) applyBtn.hidden = false;
+        } catch {
+            if (statusEl) statusEl.textContent = 'Decode failed';
+        }
+    });
+    el('ref-apply-btn')?.addEventListener('click', () => {
+        if (!lastRefAnalysis) return;
+        clearPresetOverrides();
+        state.bpm = lastRefAnalysis.bpm;
+        state.key = lastRefAnalysis.key;
+        state.scale = lastRefAnalysis.scale;
+        syncControlsFromState();
+        regenerateLocal(true);
+        renderAll();
+        closeSettingsModal();
+        showToast(tr('toast_ref_applied', { bpm: state.bpm, key: `${state.key} ${state.scale}` }));
+    });
+
+    el('freesound-key-input')?.addEventListener('change', (e) => saveFreesoundToken(e.target.value));
+    el('freesound-seed-btn')?.addEventListener('click', async () => {
+        saveFreesoundToken(el('freesound-key-input')?.value || '');
+        const statusEl = el('freesound-seed-status');
+        const q = el('freesound-seed-query')?.value || 'dark bell';
+        if (statusEl) statusEl.textContent = '...';
+        const res = await fetchFreesoundIdeaSeed(q);
+        if (!res.ok) {
+            if (statusEl) {
+                statusEl.textContent = res.error === 'NO_TOKEN'
+                    ? 'Set Freesound token above (optional)'
+                    : `Freesound: ${res.error}`;
+            }
+            return;
+        }
+        if (statusEl) statusEl.textContent = `${res.name} → ${res.rhythmPreset}`;
+        state.vibe = res.vibe;
+        syncControlsFromState();
+        handleApplyRhythmPreset(res.rhythmPreset);
+        const rSel = el('rhythm-preset-select');
+        if (rSel) rSel.value = res.rhythmPreset;
+        showToast(tr('toast_freesound_seed', { name: res.name.slice(0, 22) }));
+    });
+
+    // Global Keyboard Shortcuts (Configurable Keybinds + Piano Roll + Velocity)
     window.addEventListener('keydown', (e) => {
+        if (listeningKeyAction) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+                listeningKeyAction = null;
+                renderKeybindsUI();
+                return;
+            }
+            const combo = eventToCombo(e);
+            if (!combo) return;
+            state.keybinds[listeningKeyAction] = combo;
+            listeningKeyAction = null;
+            saveKeybinds();
+            renderKeybindsUI();
+            return;
+        }
+
         const tag = document.activeElement?.tagName;
         const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
@@ -1704,25 +1993,66 @@ function bindEvents() {
         }
         if (isTyping) return;
 
+        const combo = eventToCombo(e);
+        const kb = state.keybinds || DEFAULT_KEYBINDS;
         const keyLower = e.key.toLowerCase();
         const modCtrl = e.ctrlKey || e.metaKey;
 
-        // Space: Play / Stop
-        if (e.code === 'Space') {
+        // Match user-configurable shortcuts first
+        if (combo === kb.playStop) {
             e.preventDefault();
             togglePlay();
             return;
         }
+        if (combo === kb.generate) {
+            e.preventDefault();
+            handleGenerateClick();
+            return;
+        }
+        if (combo === kb.randRhythm) {
+            e.preventDefault();
+            handleRandRhythm();
+            return;
+        }
+        if (combo === kb.chop) {
+            e.preventDefault();
+            openChopModal();
+            return;
+        }
+        if (combo === kb.arp) {
+            e.preventDefault();
+            openArpModal();
+            return;
+        }
+        if (combo === kb.flip) {
+            e.preventDefault();
+            handleFlip();
+            return;
+        }
+        if (combo === kb.halfTime) {
+            e.preventDefault();
+            handleHalfTime();
+            return;
+        }
+        if (combo === kb.quantizeDrag) {
+            e.preventDefault();
+            handleQuantize();
+            return;
+        }
+        if (combo === kb.undo) {
+            e.preventDefault();
+            handleUndo();
+            return;
+        }
+        if (combo === kb.redo || (modCtrl && !e.altKey && keyLower === 'z' && e.shiftKey)) {
+            e.preventDefault();
+            handleRedo();
+            return;
+        }
 
-        // Undo / Redo / Duplicate / Select All
+        // Duplicate / Select All
         if (modCtrl && !e.altKey) {
-            if (keyLower === 'z' && !e.shiftKey) {
-                e.preventDefault();
-                handleUndo();
-            } else if (keyLower === 'y' || (keyLower === 'z' && e.shiftKey)) {
-                e.preventDefault();
-                handleRedo();
-            } else if (keyLower === 'd') {
+            if (keyLower === 'd') {
                 e.preventDefault();
                 const { notes, duplicatedIds } = duplicateNotes(state.melody, state.selectedNoteIds, state.snap, nextUid, getTotalLoopBeats());
                 if (duplicatedIds.length) {
@@ -1744,29 +2074,14 @@ function bindEvents() {
             return;
         }
 
-        // Alt shortcuts
+        // Built-in Alt shortcuts (Strum, Randomize, Nudge, Velocity Scale)
         if (e.altKey && !modCtrl) {
-            if (keyLower === 'u') {
-                e.preventDefault();
-                openChopModal();
-            } else if (keyLower === 'a') {
-                e.preventDefault();
-                openArpModal();
-            } else if (keyLower === 's') {
+            if (keyLower === 's') {
                 e.preventDefault();
                 handleStrum();
             } else if (keyLower === 'r') {
                 e.preventDefault();
                 handleRandomize();
-            } else if (keyLower === 'y') {
-                e.preventDefault();
-                handleFlip();
-            } else if (keyLower === 'h') {
-                e.preventDefault();
-                handleHalfTime();
-            } else if (keyLower === 'q') {
-                e.preventDefault();
-                handleQuantize();
             } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 commitMelodyMutation(nudgeNotesOffset(state.melody, state.selectedNoteIds, -0.025), 'Nudge -offset');
@@ -1875,6 +2190,7 @@ export function initUI() {
 
     const savedLang = readStorage(STORAGE_KEYS.LANG);
     state.lang = savedLang === 'es' ? 'es' : 'en';
+    state.keybinds = loadKeybinds();
 
     buildPianoRollBase();
     bindDelegatedEditors();
@@ -1883,7 +2199,11 @@ export function initUI() {
     setMidiOutputHooks({ onNote: sendLiveMidiNote, onStop: stopAllLiveMidi });
     initWebMIDI({
         onDevicesChange: renderWebMidiUI,
-        onNoteOn: (midi, vel) => startLiveNote(midi, vel),
+        onNoteOn: (midi, vel) => {
+            startLiveNote(midi, vel);
+            recordMidiSeedNote(midi, vel);
+            updateMidiSeedBadge();
+        },
         onNoteOff: (midi) => stopLiveNote(midi)
     });
 
