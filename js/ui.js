@@ -74,6 +74,15 @@ let toastTimer = null;
 let editingChordIndex = null;
 let visBars = [];
 
+// Cached DOM references & animation state (avoids per-frame DOM queries/repaints)
+const keyElsByMidi = new Map();
+const rowElsByMidi = new Map();
+const melodyMap = new Map();
+let rollCanvasWidth = 800;
+let lastUiPlaying = null;
+let lastActiveBar = -1;
+let lastPlayheadVisible = false;
+
 const chopCfg = { step: 0.25, gate: 0.78, barIndex: null };
 const arpCfg = { mode: 'up-down', step: 0.5, octaves: 1, gate: 0.80 };
 
@@ -132,7 +141,7 @@ function downloadMidiFile() {
 }
 
 // ================================================================
-// KNOBS
+// KNOBS (RAF-coalesced pointer drag + SVG attribute updates)
 // ================================================================
 function polarToCartesian(cx, cy, r, deg) {
     const rad = (deg * Math.PI) / 180;
@@ -187,16 +196,26 @@ function initKnobs() {
             unit.setPointerCapture(e.pointerId);
             const startY = e.clientY;
             const startVal = state[key];
+            let pendingRaf = 0;
+
+            const flush = () => {
+                pendingRaf = 0;
+                drawKnob(key, state[key]);
+                if (key === 'tone') updateMasterTone();
+            };
 
             const onMove = (ev) => {
                 const sensitivity = ev.shiftKey ? 0.25 : 0.7;
                 const delta = (startY - ev.clientY) * sensitivity;
                 state[key] = Math.max(0, Math.min(100, Math.round(startVal + delta)));
-                drawKnob(key, state[key]);
-                if (key === 'tone') updateMasterTone();
+                if (!pendingRaf) pendingRaf = requestAnimationFrame(flush);
             };
 
             const onUp = (ev) => {
+                if (pendingRaf) {
+                    cancelAnimationFrame(pendingRaf);
+                    flush();
+                }
                 if (unit.hasPointerCapture(ev.pointerId)) {
                     unit.releasePointerCapture(ev.pointerId);
                 }
@@ -228,8 +247,62 @@ function initKnobs() {
 }
 
 // ================================================================
-// RENDERING
+// STATIC PIANO ROLL BASE + INCREMENTAL NOTES RENDERING
 // ================================================================
+function buildPianoRollBase() {
+    const keysEl = el('piano-keys');
+    const baseEl = el('grid-base');
+    if (!keysEl || !baseEl) return;
+
+    keysEl.innerHTML = '';
+    baseEl.innerHTML = '';
+    keyElsByMidi.clear();
+    rowElsByMidi.clear();
+
+    const rows = MAX_MIDI - MIN_MIDI + 1;
+    const rowH = 100 / rows;
+
+    const keysFrag = document.createDocumentFragment();
+    const baseFrag = document.createDocumentFragment();
+
+    for (let m = MAX_MIDI; m >= MIN_MIDI; m--) {
+        const pc = m % 12;
+        const isBlack = [1, 3, 6, 8, 10].includes(pc);
+
+        const k = document.createElement('div');
+        k.className = `pkey ${isBlack ? 'black' : 'white'}`;
+        k.dataset.midi = String(m);
+        if (pc === 0) k.textContent = `C${Math.floor(m / 12) - 1}`;
+        keyElsByMidi.set(m, k);
+        keysFrag.appendChild(k);
+
+        const r = document.createElement('div');
+        r.className = `grid-row ${isBlack ? 'black-row' : ''}`;
+        r.style.height = `${rowH}%`;
+        rowElsByMidi.set(m, r);
+        baseFrag.appendChild(r);
+    }
+
+    for (let i = 1; i < 16; i++) {
+        const v = document.createElement('div');
+        v.className = `v-line ${i % 4 === 0 ? 'bar' : ''}`;
+        v.style.left = `${(i / 16) * 100}%`;
+        baseFrag.appendChild(v);
+    }
+
+    keysEl.appendChild(keysFrag);
+    baseEl.appendChild(baseFrag);
+}
+
+function updateScaleHighlights() {
+    const sPCs = new Set(scalePCs(state.key, state.scale));
+    for (let m = MAX_MIDI; m >= MIN_MIDI; m--) {
+        const inScale = sPCs.has(m % 12);
+        keyElsByMidi.get(m)?.classList.toggle('in-scale-dot', inScale);
+        rowElsByMidi.get(m)?.classList.toggle('scale-row', inScale);
+    }
+}
+
 function updateSoundIcon() {
     const badge = el('sound-icon');
     if (badge) badge.innerHTML = SOUND_ICONS[state.sound] || SOUND_ICONS.guitar;
@@ -245,43 +318,16 @@ export function renderChords() {
 }
 
 export function renderPianoRoll() {
-    const keysEl = el('piano-keys');
-    const gridEl = el('grid-inner');
-    if (!keysEl || !gridEl) return;
+    const notesEl = el('notes-layer');
+    if (!notesEl) return;
 
-    keysEl.innerHTML = '';
-    gridEl.innerHTML = '';
+    updateScaleHighlights();
+    notesEl.innerHTML = '';
+    melodyMap.clear();
 
     const rows = MAX_MIDI - MIN_MIDI + 1;
     const rowH = 100 / rows;
-    const sPCs = scalePCs(state.key, state.scale);
-
-    const keysFrag = document.createDocumentFragment();
-    const rowsFrag = document.createDocumentFragment();
-
-    for (let m = MAX_MIDI; m >= MIN_MIDI; m--) {
-        const pc = m % 12;
-        const isBlack = [1, 3, 6, 8, 10].includes(pc);
-        const inScale = sPCs.includes(pc);
-
-        const k = document.createElement('div');
-        k.className = `pkey ${isBlack ? 'black' : 'white'} ${inScale ? 'in-scale-dot' : ''}`;
-        if (pc === 0) k.textContent = `C${Math.floor(m / 12) - 1}`;
-        k.addEventListener('click', () => auditionNote(m, 0.8));
-        keysFrag.appendChild(k);
-
-        const r = document.createElement('div');
-        r.className = `grid-row ${isBlack ? 'black-row' : ''} ${inScale ? 'scale-row' : ''}`;
-        r.style.height = `${rowH}%`;
-        rowsFrag.appendChild(r);
-    }
-
-    for (let i = 1; i < 16; i++) {
-        const v = document.createElement('div');
-        v.className = `v-line ${i % 4 === 0 ? 'bar' : ''}`;
-        v.style.left = `${(i / 16) * 100}%`;
-        rowsFrag.appendChild(v);
-    }
+    const frag = document.createDocumentFragment();
 
     if (state.tab === 'all' || state.tab === 'chords') {
         state.chords.forEach((ch, bIdx) => {
@@ -292,101 +338,33 @@ export function renderPianoRoll() {
                 const widthPct = Math.max(4, 24.4 - (strumBeat / 16) * 100);
                 const d = document.createElement('div');
                 d.className = 'note-block chord';
+                d.dataset.chordBar = String(bIdx);
                 d.style.left = `${leftPct}%`;
                 d.style.width = `${widthPct}%`;
                 d.style.top = `${((MAX_MIDI - m) / rows) * 100}%`;
                 d.style.height = `${rowH}%`;
-                d.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    auditionChord(bIdx);
-                });
-                rowsFrag.appendChild(d);
+                frag.appendChild(d);
             });
         });
     }
 
     if (state.tab === 'all' || state.tab === 'melody' || state.tab === 'velocity') {
         state.melody.forEach(n => {
+            melodyMap.set(n.id, n);
             if (n.midi < MIN_MIDI || n.midi > MAX_MIDI) return;
             const d = document.createElement('div');
             d.className = 'note-block melody';
+            d.dataset.noteId = String(n.id);
             d.style.left = `${(n.step / 16) * 100}%`;
             d.style.width = `${Math.max(0.65, (n.dur / 16) * 100 - 0.14)}%`;
             d.style.top = `${((MAX_MIDI - n.midi) / rows) * 100}%`;
             d.style.height = `${rowH}%`;
             if (n.dur >= 0.24) d.textContent = NOTES[n.midi % 12];
-
-            d.addEventListener('pointerdown', (e) => {
-                e.stopPropagation();
-                if (state.tool === 'erase') {
-                    pushHistory();
-                    state.melody = state.melody.filter(x => x.id !== n.id);
-                    renderPianoRoll();
-                    renderVelocity();
-                    return;
-                }
-
-                if (state.tool === 'select') {
-                    const rect = gridEl.getBoundingClientRect();
-                    const startX = e.clientX;
-                    const startY = e.clientY;
-                    const origStep = n.step;
-                    const origMidi = n.midi;
-                    let dragged = false;
-                    let histSaved = false;
-
-                    const onMove = (ev) => {
-                        const dx = ev.clientX - startX;
-                        const dy = ev.clientY - startY;
-                        if (!dragged && Math.hypot(dx, dy) < 5) return;
-
-                        if (!histSaved) {
-                            pushHistory();
-                            histSaved = true;
-                        }
-                        dragged = true;
-
-                        const stepDelta = (dx / rect.width) * 16;
-                        const newStep = Math.max(0, Math.min(15.75, Math.round((origStep + stepDelta) / state.snap) * state.snap));
-                        const rowDelta = Math.round((dy / rect.height) * rows);
-                        const newMidi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, origMidi - rowDelta));
-
-                        if (newMidi !== n.midi) {
-                            n.midi = newMidi;
-                            auditionNote(n.midi, n.velocity);
-                        }
-                        n.step = newStep;
-                        n.relStep = newStep % 4;
-                        d.style.left = `${(n.step / 16) * 100}%`;
-                        d.style.top = `${((MAX_MIDI - n.midi) / rows) * 100}%`;
-                        if (n.dur >= 0.24) d.textContent = NOTES[n.midi % 12];
-                    };
-
-                    const onUp = () => {
-                        window.removeEventListener('pointermove', onMove);
-                        window.removeEventListener('pointerup', onUp);
-                        if (!dragged) {
-                            auditionNote(n.midi, n.velocity);
-                        } else {
-                            state.melody.sort((a, b) => a.step - b.step);
-                            renderVelocity();
-                        }
-                    };
-
-                    window.addEventListener('pointermove', onMove);
-                    window.addEventListener('pointerup', onUp);
-                    return;
-                }
-
-                auditionNote(n.midi, n.velocity);
-            });
-
-            rowsFrag.appendChild(d);
+            frag.appendChild(d);
         });
     }
 
-    keysEl.appendChild(keysFrag);
-    gridEl.appendChild(rowsFrag);
+    notesEl.appendChild(frag);
 }
 
 export function renderVelocity() {
@@ -400,40 +378,13 @@ export function renderVelocity() {
     sorted.forEach(n => {
         const w = document.createElement('div');
         w.className = 'vel-bar-wrap';
+        w.dataset.noteId = String(n.id);
         w.style.left = `${((n.step + 0.18) / 16) * 100}%`;
 
         const bar = document.createElement('div');
         bar.className = 'vel-bar';
         bar.style.height = `${Math.max(10, Math.round(n.velocity * 100))}%`;
         w.appendChild(bar);
-
-        w.addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            w.setPointerCapture(e.pointerId);
-            const rect = vc.getBoundingClientRect();
-            pushHistory();
-
-            const update = (ev) => {
-                const ratio = 1 - Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-                n.velocity = Math.max(0.15, Math.min(1, ratio));
-                bar.style.height = `${Math.round(n.velocity * 100)}%`;
-            };
-            update(e);
-
-            const up = (ev) => {
-                if (w.hasPointerCapture(ev.pointerId)) {
-                    w.releasePointerCapture(ev.pointerId);
-                }
-                w.removeEventListener('pointermove', update);
-                w.removeEventListener('pointerup', up);
-                w.removeEventListener('pointercancel', up);
-            };
-
-            w.addEventListener('pointermove', update);
-            w.addEventListener('pointerup', up);
-            w.addEventListener('pointercancel', up);
-        });
-
         frag.appendChild(w);
     });
 
@@ -447,38 +398,46 @@ export function renderAll() {
 }
 
 // ================================================================
-// TRANSPORT & FRAME SYNC
+// TRANSPORT & GPU-COMPOSITED FRAME SYNC
 // ================================================================
 function handleAudioFrame({ playing, paused, pct, bar, time }) {
-    const playBtn = el('play-btn');
-    const playSvg = el('play-svg');
+    if (lastUiPlaying !== playing) {
+        lastUiPlaying = playing;
+        const playBtn = el('play-btn');
+        const playSvg = el('play-svg');
+        if (playBtn) playBtn.classList.toggle('active', playing);
+        if (playSvg) playSvg.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
+    }
+
     const ph = el('playhead');
-
-    if (playBtn) playBtn.classList.toggle('active', playing);
-    if (playSvg) playSvg.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
-
+    const shouldShowPh = Boolean(playing || paused);
     if (ph) {
-        if (playing || paused) {
-            ph.style.display = 'block';
-            ph.style.left = `${pct}%`;
-        } else {
-            ph.style.display = 'none';
+        if (lastPlayheadVisible !== shouldShowPh) {
+            lastPlayheadVisible = shouldShowPh;
+            ph.style.display = shouldShowPh ? 'block' : 'none';
+        }
+        if (shouldShowPh) {
+            const px = (pct * 0.01 * rollCanvasWidth).toFixed(2);
+            ph.style.transform = `translate3d(${px}px, 0, 0)`;
         }
     }
 
-    for (let i = 0; i < 4; i++) {
-        el(`chord-${i}`)?.classList.toggle('active', (playing || paused) && i === bar);
+    const nextActiveBar = shouldShowPh ? bar : -1;
+    if (lastActiveBar !== nextActiveBar) {
+        if (lastActiveBar >= 0) el(`chord-${lastActiveBar}`)?.classList.remove('active');
+        if (nextActiveBar >= 0) el(`chord-${nextActiveBar}`)?.classList.add('active');
+        lastActiveBar = nextActiveBar;
     }
 
     if (playing) {
-        visBars.forEach((b, i) => {
+        for (let i = 0; i < visBars.length; i++) {
             const wave = Math.abs(Math.sin(time * 9 + i * 0.7));
-            b.style.height = `${Math.round(5 + wave * 20)}px`;
-        });
+            visBars[i].style.transform = `scaleY(${(0.2 + wave * 0.8).toFixed(3)})`;
+        }
     } else {
-        visBars.forEach(b => {
-            b.style.height = '5px';
-        });
+        for (let i = 0; i < visBars.length; i++) {
+            visBars[i].style.transform = 'scaleY(0.2)';
+        }
     }
 }
 
@@ -640,7 +599,7 @@ function loadSavedPreset() {
 }
 
 // ================================================================
-// MODALS: CHORD, CHOP (Alt+U), ARP (Alt+A), SETTINGS, FREESOUND
+// MODALS
 // ================================================================
 function openChordModal(idx) {
     editingChordIndex = idx;
@@ -909,6 +868,7 @@ async function runSampleSearch(queryText) {
     renderSampleResults([], 'Buscando en Freesound...');
     const res = await searchFreesound(queryText, 8);
     if (!res.ok) {
+        if (res.error === 'ABORTED') return;
         if (res.error === 'INVALID_TOKEN') {
             renderSampleResults([], 'Token de Freesound inválido o expirado.');
         } else if (res.error === 'NO_TOKEN') {
@@ -991,6 +951,147 @@ function handleHalfTime() {
     state.halfTime = !state.halfTime;
     el('halftime-btn')?.classList.toggle('active', state.halfTime);
     showToast(state.halfTime ? 'Half-Time 0.5x ON (Gross Beat)' : 'Half-Time OFF (1.0x)');
+}
+
+// ================================================================
+// DELEGATED PIANO ROLL & VELOCITY INTERACTION
+// ================================================================
+function bindDelegatedEditors() {
+    el('piano-keys').addEventListener('click', (e) => {
+        const keyEl = e.target.closest('.pkey');
+        if (!keyEl) return;
+        const midi = Number(keyEl.dataset.midi);
+        if (!Number.isNaN(midi)) auditionNote(midi, 0.8);
+    });
+
+    const notesLayer = el('notes-layer');
+    notesLayer.addEventListener('pointerdown', (e) => {
+        const chordBlock = e.target.closest('.note-block.chord');
+        if (chordBlock) {
+            e.stopPropagation();
+            auditionChord(Number(chordBlock.dataset.chordBar));
+            return;
+        }
+
+        const noteBlock = e.target.closest('.note-block.melody');
+        if (!noteBlock) return;
+        e.stopPropagation();
+
+        const noteId = Number(noteBlock.dataset.noteId);
+        const n = melodyMap.get(noteId);
+        if (!n) return;
+
+        if (state.tool === 'erase') {
+            pushHistory();
+            state.melody = state.melody.filter(x => x.id !== noteId);
+            renderPianoRoll();
+            renderVelocity();
+            return;
+        }
+
+        if (state.tool === 'select') {
+            const rect = notesLayer.getBoundingClientRect();
+            const rows = MAX_MIDI - MIN_MIDI + 1;
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const origStep = n.step;
+            const origMidi = n.midi;
+            let dragged = false;
+            let histSaved = false;
+
+            const onMove = (ev) => {
+                const dx = ev.clientX - startX;
+                const dy = ev.clientY - startY;
+                if (!dragged && Math.hypot(dx, dy) < 5) return;
+
+                if (!histSaved) {
+                    pushHistory();
+                    histSaved = true;
+                }
+                dragged = true;
+
+                const stepDelta = (dx / rect.width) * 16;
+                const newStep = Math.max(0, Math.min(15.75, Math.round((origStep + stepDelta) / state.snap) * state.snap));
+                const rowDelta = Math.round((dy / rect.height) * rows);
+                const newMidi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, origMidi - rowDelta));
+
+                if (newMidi !== n.midi) {
+                    n.midi = newMidi;
+                    auditionNote(n.midi, n.velocity);
+                }
+                n.step = newStep;
+                n.relStep = newStep % 4;
+                noteBlock.style.left = `${(n.step / 16) * 100}%`;
+                noteBlock.style.top = `${((MAX_MIDI - n.midi) / rows) * 100}%`;
+                if (n.dur >= 0.24) noteBlock.textContent = NOTES[n.midi % 12];
+            };
+
+            const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                if (!dragged) {
+                    auditionNote(n.midi, n.velocity);
+                } else {
+                    state.melody.sort((a, b) => a.step - b.step);
+                    renderVelocity();
+                }
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            return;
+        }
+
+        auditionNote(n.midi, n.velocity);
+    });
+
+    // Delegated Velocity lane dragging with RAF coalescing
+    const vc = el('vel-canvas');
+    vc.addEventListener('pointerdown', (e) => {
+        const wrap = e.target.closest('.vel-bar-wrap');
+        if (!wrap) return;
+        const n = melodyMap.get(Number(wrap.dataset.noteId));
+        if (!n) return;
+
+        e.preventDefault();
+        wrap.setPointerCapture(e.pointerId);
+        const rect = vc.getBoundingClientRect();
+        const bar = wrap.querySelector('.vel-bar');
+        pushHistory();
+
+        let pendingRaf = 0;
+        let lastClientY = e.clientY;
+
+        const apply = () => {
+            pendingRaf = 0;
+            const ratio = 1 - Math.max(0, Math.min(1, (lastClientY - rect.top) / rect.height));
+            n.velocity = Math.max(0.15, Math.min(1, ratio));
+            if (bar) bar.style.height = `${Math.round(n.velocity * 100)}%`;
+        };
+        apply();
+
+        const onMove = (ev) => {
+            lastClientY = ev.clientY;
+            if (!pendingRaf) pendingRaf = requestAnimationFrame(apply);
+        };
+
+        const onUp = (ev) => {
+            if (pendingRaf) {
+                cancelAnimationFrame(pendingRaf);
+                apply();
+            }
+            if (wrap.hasPointerCapture(ev.pointerId)) {
+                wrap.releasePointerCapture(ev.pointerId);
+            }
+            wrap.removeEventListener('pointermove', onMove);
+            wrap.removeEventListener('pointerup', onUp);
+            wrap.removeEventListener('pointercancel', onUp);
+        };
+
+        wrap.addEventListener('pointermove', onMove);
+        wrap.addEventListener('pointerup', onUp);
+        wrap.addEventListener('pointercancel', onUp);
+    });
 }
 
 // ================================================================
@@ -1315,10 +1416,24 @@ export function initUI() {
         visBars = Array.from(vis.querySelectorAll('.vis-bar'));
     }
 
+    const rollCanvas = el('roll-canvas');
+    if (rollCanvas) {
+        rollCanvasWidth = rollCanvas.clientWidth || 800;
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver((entries) => {
+                if (entries[0]) rollCanvasWidth = entries[0].contentRect.width || 800;
+            });
+            ro.observe(rollCanvas);
+        }
+    }
+
     if (readStorage(STORAGE_KEYS.PRESET)) {
         const opt = el('saved-preset-opt');
         if (opt) opt.hidden = false;
     }
+
+    buildPianoRollBase();
+    bindDelegatedEditors();
 
     setAudioFrameListener(handleAudioFrame);
     setMidiOutputHooks({ onNote: sendLiveMidiNote, onStop: stopAllLiveMidi });

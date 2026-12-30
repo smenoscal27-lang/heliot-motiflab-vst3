@@ -3,6 +3,7 @@ import { GENRES } from './theory.js';
 
 const LOOKAHEAD_SEC = 0.12;
 const SCHED_INTERVAL_MS = 25;
+const MAX_ACTIVE_VOICES = 24;
 
 const SOUND_PRESETS = {
     guitar:  { type: 'sawtooth', subType: 'triangle', subRatio: 0.5, subAmp: 0.35, detune: 0, atk: 0.008, dec: 0.14, sus: 0.48, rel: 0.22, fHz: 2600, gain: 0.16 },
@@ -12,6 +13,9 @@ const SOUND_PRESETS = {
     pad:     { type: 'triangle', subType: 'triangle', subRatio: 1.0, subAmp: 0.85, detune: 6, atk: 0.075, dec: 0.25, sus: 0.72, rel: 0.50, fHz: 1650, gain: 0.16 },
     strings: { type: 'sawtooth', subType: 'sawtooth', subRatio: 1.0, subAmp: 0.85, detune: 8, atk: 0.060, dec: 0.20, sus: 0.74, rel: 0.42, fHz: 2100, gain: 0.13 }
 };
+
+// Precomputed MIDI -> Hz lookup table (MIDI 0..127)
+const MIDI_FREQ = Float64Array.from({ length: 128 }, (_, m) => 440 * Math.pow(2, (m - 69) / 12));
 
 let audioCtx = null;
 let masterGain = null;
@@ -30,7 +34,6 @@ let frameListener = null;
 let midiOutHook = null;
 let midiStopHook = null;
 
-// Optional ambient Freesound texture layer synced to transport
 let textureAudio = null;
 let activeTexture = null;
 
@@ -74,7 +77,7 @@ export function getActiveTextureSample() {
 export function ensureAudio() {
     if (!audioCtx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioCtx();
+        audioCtx = new AudioCtx({ latencyHint: 'interactive' });
 
         masterGain = audioCtx.createGain();
         masterGain.gain.setValueAtTime(0.66, audioCtx.currentTime);
@@ -120,7 +123,6 @@ export function installAudioUnlock() {
 
 export function updateMasterTone() {
     if (!audioCtx || !masterFilter) return;
-    // Trapsoul / R&B uses a warmer "underwater" (Noah "40") low-pass curve
     const isUnderwater = state.genre === 'rnb';
     const minHz = isUnderwater ? 320 : 550;
     const spanHz = isUnderwater ? 7800 : 12500;
@@ -128,18 +130,16 @@ export function updateMasterTone() {
     masterFilter.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
 }
 
-function midiToFreq(m) {
-    return 440 * Math.pow(2, (m - 69) / 12);
-}
-
 function buildVoiceNodes(midi, start, peak, cfg) {
+    const safeMidi = Math.max(0, Math.min(127, Math.round(midi)));
+    const baseFreq = MIDI_FREQ[safeMidi];
     const flt = audioCtx.createBiquadFilter();
     const env = audioCtx.createGain();
     const oscs = [];
 
     const osc1 = audioCtx.createOscillator();
     osc1.type = cfg.type;
-    osc1.frequency.setValueAtTime(midiToFreq(midi), start);
+    osc1.frequency.setValueAtTime(baseFreq, start);
     if (cfg.detune) osc1.detune.setValueAtTime(-cfg.detune, start);
     osc1.connect(flt);
     oscs.push(osc1);
@@ -148,7 +148,7 @@ function buildVoiceNodes(midi, start, peak, cfg) {
         const osc2 = audioCtx.createOscillator();
         const subGain = audioCtx.createGain();
         osc2.type = cfg.subType;
-        osc2.frequency.setValueAtTime(midiToFreq(midi) * (cfg.subRatio || 1), start);
+        osc2.frequency.setValueAtTime(baseFreq * (cfg.subRatio || 1), start);
         if (cfg.detune) osc2.detune.setValueAtTime(cfg.detune, start);
         subGain.gain.setValueAtTime(cfg.subAmp ?? 0.35, start);
         osc2.connect(subGain);
@@ -165,9 +165,28 @@ function buildVoiceNodes(midi, start, peak, cfg) {
     return { oscs, flt, env, peak: Math.max(0.0001, peak) };
 }
 
+function stealOldestVoiceIfNeeded(now) {
+    if (activeVoices.length < MAX_ACTIVE_VOICES) return;
+    const oldest = activeVoices.shift();
+    if (!oldest) return;
+    try {
+        oldest.env.gain.cancelScheduledValues(now);
+        if (oldest.start > now) {
+            oldest.env.gain.setValueAtTime(0, now);
+            oldest.oscs.forEach(o => { try { o.stop(oldest.start + 0.001); } catch {} });
+        } else {
+            oldest.env.gain.setValueAtTime(Math.max(0.00001, oldest.env.gain.value), now);
+            oldest.env.gain.linearRampToValueAtTime(0, now + 0.012);
+            oldest.oscs.forEach(o => { try { o.stop(now + 0.016); } catch {} });
+        }
+    } catch {}
+}
+
 function playSynthVoice(midi, time, durSec, peak, cfg) {
     const ctx = ensureAudio();
     const start = Math.max(ctx.currentTime, time);
+    stealOldestVoiceIfNeeded(ctx.currentTime);
+
     const atk = Math.max(0.006, cfg.atk);
     const dec = Math.min(cfg.dec ?? 0.16, Math.max(0.02, durSec - atk));
     const susRatio = cfg.sus ?? 0.5;
@@ -253,9 +272,19 @@ export function stopLiveNote(midi) {
 export function killVoices() {
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
+
+    // Also silence any sustained USB MIDI keyboard voices on panic/stop
+    for (const midiKey of Array.from(liveVoices.keys())) {
+        stopLiveNote(midiKey);
+    }
+
     activeVoices.splice(0).forEach(({ oscs, flt, env, start }) => {
         try {
             env.gain.cancelScheduledValues(now);
+            oscs[0].onended = () => {
+                oscs.forEach(o => { try { o.disconnect(); } catch {} });
+                try { flt.disconnect(); env.disconnect(); } catch {}
+            };
             if (start > now) {
                 env.gain.setValueAtTime(0, now);
                 oscs.forEach(o => {
@@ -265,12 +294,9 @@ export function killVoices() {
                 env.gain.setValueAtTime(Math.max(0.00001, env.gain.value), now);
                 env.gain.linearRampToValueAtTime(0, now + 0.018);
                 oscs.forEach(o => {
-                    try { o.stop(now + 0.025); } catch {}
+                    try { o.stop(now + 0.024); } catch {}
                 });
             }
-            setTimeout(() => {
-                try { flt.disconnect(); env.disconnect(); } catch {}
-            }, 35);
         } catch {}
     });
 }
@@ -355,22 +381,25 @@ function scheduleSubStep(subIdx, t) {
 
     if (state.tab !== 'chords') {
         const cfg = SOUND_PRESETS[state.sound] || SOUND_PRESETS.keys;
-        state.melody.forEach(n => {
-            const effStep = state.halfTime ? n.step * 2 : n.step;
-            if (effStep >= 16) return;
+        const mel = state.melody;
+        const ht = state.halfTime;
 
-            if (effStep >= stepStart - 0.0001 && effStep < stepEnd - 0.0001) {
-                const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
-                const humanOffset = (n.offset || 0) * beatDur;
-                const at = Math.max(audioCtx.currentTime, t + swOff + fracOffset + humanOffset);
-                const effMidi = state.halfTime ? Math.max(48, n.midi - 12) : n.midi;
-                const effDur = state.halfTime
-                    ? Math.max(0.14, n.dur * beatDur * 1.75)
-                    : Math.max(0.08, n.dur * beatDur * 0.88);
-                playSynthVoice(effMidi, at, effDur, cfg.gain * n.velocity, cfg);
-                emitLiveMidi(1, effMidi, n.velocity, at, effDur);
-            }
-        });
+        for (let i = 0; i < mel.length; i++) {
+            const n = mel[i];
+            const effStep = ht ? n.step * 2 : n.step;
+            if (effStep >= 16 || effStep >= stepEnd - 0.0001) break;
+            if (effStep < stepStart - 0.0001) continue;
+
+            const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
+            const humanOffset = (n.offset || 0) * beatDur;
+            const at = Math.max(audioCtx.currentTime, t + swOff + fracOffset + humanOffset);
+            const effMidi = ht ? Math.max(48, n.midi - 12) : n.midi;
+            const effDur = ht
+                ? Math.max(0.14, n.dur * beatDur * 1.75)
+                : Math.max(0.08, n.dur * beatDur * 0.88);
+            playSynthVoice(effMidi, at, effDur, cfg.gain * n.velocity, cfg);
+            emitLiveMidi(1, effMidi, n.velocity, at, effDur);
+        }
     }
 }
 

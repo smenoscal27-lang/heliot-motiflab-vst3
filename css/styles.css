@@ -57,6 +57,7 @@ body {
         0 0 0 1px rgba(240, 239, 233, 0.08),
         inset 0 0 46px rgba(0, 0, 0, 0.72);
     overflow: hidden;
+    contain: layout paint;
     transition: max-height 0.2s ease;
 }
 
@@ -362,10 +363,12 @@ body {
 
 .vis-bar {
     width: 3px;
+    height: 24px;
     background: linear-gradient(180deg, #f0efe9 0%, #8b8e98 100%);
     border-radius: 1px;
-    height: 5px;
-    transition: height 0.06s linear;
+    transform-origin: bottom;
+    transform: scaleY(0.2);
+    will-change: transform;
 }
 
 .preset-cluster {
@@ -453,10 +456,9 @@ body {
 .section-box {
     margin: 10px 256px 0 18px;
     padding: 10px 14px 12px;
-    background: rgba(16, 17, 21, 0.88);
+    background: rgba(16, 17, 21, 0.90);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 5px;
-    backdrop-filter: blur(2px);
 }
 
 .settings-grid {
@@ -918,6 +920,17 @@ body {
     overflow: hidden;
     background: #111216;
     cursor: default;
+    contain: layout paint;
+}
+
+.grid-base,
+.notes-layer {
+    position: absolute;
+    inset: 0;
+}
+
+.grid-base {
+    pointer-events: none;
 }
 
 .bar-ruler {
@@ -1010,12 +1023,14 @@ body {
     position: absolute;
     top: 0;
     bottom: 0;
+    left: 0;
     width: 2px;
     background: var(--ivory);
     box-shadow: 0 0 8px rgba(240, 239, 233, 0.85);
     z-index: 15;
     pointer-events: none;
     display: none;
+    will-change: transform;
 }
 
 .playhead-line::before {
@@ -1063,6 +1078,7 @@ body {
     flex: 1;
     overflow: hidden;
     padding-top: 6px;
+    contain: layout paint;
 }
 
 .vel-bar-wrap {

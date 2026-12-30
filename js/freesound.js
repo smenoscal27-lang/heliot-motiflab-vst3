@@ -1,10 +1,14 @@
-// Freesound API v2 client for real textures & one-shot sample previews
+// Freesound API v2 client with LRU search cache & AbortController
 
 import { STORAGE_KEYS, readStorage, writeStorage, removeStorage } from './state.js';
 
 const FREESOUND_SEARCH_URL = 'https://freesound.org/apiv2/search/text/';
+const MAX_CACHE_ENTRIES = 25;
+const searchCache = new Map();
+
 let previewAudio = null;
 let activePreviewUrl = '';
+let activeController = null;
 
 export function getFreesoundToken() {
     return (readStorage(STORAGE_KEYS.FREESOUND_KEY) || '').trim();
@@ -12,6 +16,7 @@ export function getFreesoundToken() {
 
 export function saveFreesoundToken(token) {
     const clean = (token || '').trim();
+    searchCache.clear();
     if (!clean) {
         removeStorage(STORAGE_KEYS.FREESOUND_KEY);
         return '';
@@ -27,6 +32,16 @@ export async function searchFreesound(query, pageSize = 8) {
     }
 
     const q = (query || '').trim() || 'vinyl crackle';
+    const cacheKey = `${q.toLowerCase()}::${pageSize}`;
+    if (searchCache.has(cacheKey)) {
+        return { ok: true, error: null, results: searchCache.get(cacheKey), cached: true };
+    }
+
+    if (activeController) {
+        activeController.abort();
+    }
+    activeController = new AbortController();
+
     const params = new URLSearchParams({
         query: q,
         fields: 'id,name,duration,username,previews,tags',
@@ -35,7 +50,9 @@ export async function searchFreesound(query, pageSize = 8) {
     });
 
     try {
-        const res = await fetch(`${FREESOUND_SEARCH_URL}?${params.toString()}`);
+        const res = await fetch(`${FREESOUND_SEARCH_URL}?${params.toString()}`, {
+            signal: activeController.signal
+        });
         if (res.status === 401 || res.status === 403) {
             return { ok: false, error: 'INVALID_TOKEN', results: [] };
         }
@@ -54,8 +71,17 @@ export async function searchFreesound(query, pageSize = 8) {
             }))
             .filter(item => Boolean(item.previewUrl));
 
+        if (searchCache.size >= MAX_CACHE_ENTRIES) {
+            const firstKey = searchCache.keys().next().value;
+            searchCache.delete(firstKey);
+        }
+        searchCache.set(cacheKey, results);
+
         return { ok: true, error: null, results };
-    } catch {
+    } catch (err) {
+        if (err && err.name === 'AbortError') {
+            return { ok: false, error: 'ABORTED', results: [] };
+        }
         return { ok: false, error: 'NETWORK', results: [] };
     }
 }
