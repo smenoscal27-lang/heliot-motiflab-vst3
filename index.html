@@ -10,114 +10,105 @@
 <body>
 
 <div class="vst-shell" id="vst-shell">
-    <!-- Retro Halftone, Checkerboard & Cream Paper Collage Backdrop (matches reference layout) -->
-    <div class="retro-bg-collage" aria-hidden="true">
-        <div class="checker-strip checker-top"></div>
-        <div class="checker-strip checker-left-mid"></div>
-        <div class="checker-strip checker-bottom-left"></div>
-        <div class="halftone-patch ht-top-center"></div>
-        <div class="halftone-patch ht-right-mid"></div>
-        <div class="halftone-patch ht-bottom-center"></div>
-        <div class="halftone-patch ht-bottom-right"></div>
-    </div>
-
-    <!-- Top-Right Engraved Crimson Lily -->
-    <svg class="lily-top-right" viewBox="0 0 360 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-            <linearGradient id="lilyTopGrad" x1="60" y1="0" x2="290" y2="180" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#f26b6b"/>
-                <stop offset="52%" stop-color="#d43542"/>
-                <stop offset="100%" stop-color="#871923"/>
-            </linearGradient>
-        </defs>
-        <g stroke="#293d39" stroke-width="1.4" stroke-linejoin="round">
-            <path d="M295 140 C320 158 344 176 365 205 L344 218 C322 186 302 166 278 148 Z" fill="#3a6b62"/>
-            <path d="M190 95 C140 130 92 152 46 146 C86 112 135 88 186 78 Z" fill="#4f8377"/>
-            <path d="M250 112 C270 155 292 188 318 214 C272 192 246 164 228 122 Z" fill="#3f7066"/>
-        </g>
-        <g stroke="#5c1018" stroke-width="1.3" stroke-linejoin="round">
-            <!-- Petals -->
-            <path d="M214 58 C176 18 126 -10 82 -4 C108 32 146 66 202 74 Z" fill="url(#lilyTopGrad)"/>
-            <path d="M222 52 C226 12 244 -14 276 -16 C272 24 256 54 228 66 Z" fill="url(#lilyTopGrad)"/>
-            <path d="M232 68 C274 44 326 32 356 48 C322 82 282 96 234 86 Z" fill="url(#lilyTopGrad)"/>
-            <path d="M228 84 C264 114 298 146 312 184 C266 166 236 130 218 92 Z" fill="url(#lilyTopGrad)"/>
-            <path d="M210 86 C188 126 154 158 112 164 C132 124 166 94 204 78 Z" fill="url(#lilyTopGrad)"/>
-            <path d="M198 68 C154 74 110 92 84 116 C126 112 168 100 206 80 Z" fill="#e6535d" fill-opacity="0.88"/>
-        </g>
-        <!-- Engraved hatch lines & stamens -->
-        <g stroke="#6c121b" stroke-width="0.9" stroke-linecap="round" opacity="0.75">
-            <path d="M204 66 C168 42 132 24 98 12"/>
-            <path d="M228 74 C272 64 312 58 342 54"/>
-            <path d="M222 88 C252 122 276 152 296 172"/>
-            <path d="M206 84 C178 112 152 136 126 152"/>
-            <path d="M218 68 C196 42 184 22 178 4" stroke="#f9d8c4" stroke-width="1.2"/>
-            <path d="M214 72 C180 62 152 58 128 60" stroke="#f9d8c4" stroke-width="1.2"/>
-            <path d="M220 76 C214 102 204 122 192 136" stroke="#f9d8c4" stroke-width="1.2"/>
-        </g>
-        <g fill="#421216">
-            <ellipse cx="177" cy="5" rx="4.5" ry="2.5" transform="rotate(-35 177 5)"/>
-            <ellipse cx="126" cy="60" rx="5" ry="2.6" transform="rotate(10 126 60)"/>
-            <ellipse cx="191" cy="137" rx="4.5" ry="2.5" transform="rotate(-55 191 137)"/>
-        </g>
+    <!-- Subtle Torn Paper Collage Strips (edges) -->
+    <svg class="torn-edges" viewBox="0 0 1040 700" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <path d="M0 105 L18 118 L6 142 L22 175 L8 210 L0 228 Z" fill="#dcdad2" fill-opacity="0.11"/>
+        <path d="M0 540 L16 555 L7 590 L24 625 L10 660 L0 680 Z" fill="#dcdad2" fill-opacity="0.09"/>
+        <path d="M1040 530 L1020 560 L1032 595 L1012 630 L1028 672 L1040 700 Z" fill="#dcdad2" fill-opacity="0.11"/>
+        <path d="M680 700 L720 684 L760 696 L810 680 L855 693 L915 678 L965 692 L1040 676 L1040 700 Z" fill="#08080a" fill-opacity="0.72"/>
     </svg>
 
-    <!-- Bottom-Left Engraved Crimson Lily + Stem Collage -->
-    <svg class="lily-bottom-left" viewBox="0 0 210 340" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Classical Bust Statue + Iconic Purple Glitch Bar + Sparkle Stars -->
+    <svg class="spray-statue" viewBox="0 0 280 210" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
-            <linearGradient id="lilyBotGrad" x1="10" y1="60" x2="155" y2="230" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#f36e6e"/>
-                <stop offset="55%" stop-color="#d13441"/>
-                <stop offset="100%" stop-color="#7c1620"/>
+            <linearGradient id="bustGrad" x1="100" y1="20" x2="210" y2="195" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#b8b7b0"/>
+                <stop offset="55%" stop-color="#5d5e66"/>
+                <stop offset="100%" stop-color="#222329"/>
             </linearGradient>
         </defs>
-        <!-- Stems & Leaves -->
-        <g stroke="#1b2c2a" stroke-width="1.4" stroke-linejoin="round">
-            <path d="M72 340 C78 276 82 228 74 176 L86 174 C94 228 90 278 86 340 Z" fill="#2e564f"/>
-            <path d="M84 268 C118 252 152 246 184 252 C152 276 118 286 84 282 Z" fill="#467a6e"/>
-            <path d="M76 246 C44 234 18 238 -4 254 C24 274 54 274 78 260 Z" fill="#3a6a60"/>
-            <path d="M86 306 C112 292 142 292 162 304 C138 324 108 328 84 320 Z" fill="#325d54"/>
-        </g>
-        <!-- Lily Blossom -->
-        <g stroke="#590f16" stroke-width="1.3" stroke-linejoin="round">
-            <path d="M68 124 C46 80 56 38 92 20 C106 60 100 98 80 128 Z" fill="url(#lilyBotGrad)"/>
-            <path d="M80 128 C116 96 158 94 188 122 C158 156 118 164 82 142 Z" fill="url(#lilyBotGrad)"/>
-            <path d="M82 144 C118 160 144 190 144 226 C106 212 82 184 74 150 Z" fill="url(#lilyBotGrad)"/>
-            <path d="M68 148 C48 188 18 214 -12 216 C2 178 28 150 62 138 Z" fill="url(#lilyBotGrad)"/>
-            <path d="M62 132 C26 116 -4 88 -12 50 C24 64 50 92 68 124 Z" fill="url(#lilyBotGrad)"/>
-        </g>
-        <!-- Rib engraving & pollen stamens -->
-        <g stroke="#6a111a" stroke-width="0.9" stroke-linecap="round" opacity="0.72">
-            <path d="M74 126 C70 92 76 58 88 34"/>
-            <path d="M82 136 C118 124 150 120 176 124"/>
-            <path d="M78 146 C104 172 124 196 136 214"/>
-            <path d="M64 142 C40 166 16 188 -4 206"/>
-            <path d="M64 126 C38 104 16 82 0 60"/>
-        </g>
-        <g stroke="#fae0cd" stroke-width="1.2" stroke-linecap="round">
-            <path d="M74 138 C98 118 122 104 140 98"/>
-            <path d="M76 140 C106 144 130 152 148 162"/>
-            <path d="M72 142 C82 170 86 192 86 208"/>
-        </g>
-        <g fill="#421216">
-            <ellipse cx="141" cy="97" rx="4.5" ry="2.4" transform="rotate(-22 141 97)"/>
-            <ellipse cx="149" cy="162" rx="4.5" ry="2.4" transform="rotate(24 149 162)"/>
-            <ellipse cx="86" cy="209" rx="4.2" ry="2.4" transform="rotate(84 86 209)"/>
-        </g>
-        <!-- Drifting Crimson Petal -->
-        <path class="drifting-petal" d="M128 286 C138 278 150 282 152 292 C142 298 130 296 128 286 Z" fill="#c92e3b" stroke="#5c1018" stroke-width="1"/>
+        <path d="M74 205 C82 162 104 142 122 126 L186 124 C206 144 232 166 244 205 Z" fill="url(#bustGrad)" fill-opacity="0.55"/>
+        <path d="M126 112 L176 112 L182 152 C164 166 140 165 124 148 Z" fill="#46474f" fill-opacity="0.75"/>
+        <path d="M116 42 C138 22 184 26 198 62 C207 84 198 115 178 130 C158 144 132 138 119 116 C106 94 105 62 116 42 Z" fill="url(#bustGrad)" fill-opacity="0.78"/>
+        <path d="M108 58 C104 38 118 22 142 18 C166 14 194 24 205 46 C214 62 210 82 200 94 C194 74 184 56 164 52 C148 48 132 54 118 66 Z" fill="#8b8b86" fill-opacity="0.52"/>
+        <path d="M124 28 C134 18 152 16 164 26 C174 18 190 26 194 42 C180 34 164 38 152 46 C140 38 128 42 118 52 Z" fill="#d0cfc7" fill-opacity="0.35"/>
+        <path d="M148 72 L142 96 L154 98 L156 72 Z" fill="#2c2d34" fill-opacity="0.72"/>
+        <path d="M138 108 Q149 113 162 108 Q150 118 138 108 Z" fill="#23242a" fill-opacity="0.8"/>
+        <rect x="104" y="60" width="110" height="22" rx="1" transform="rotate(-8 104 60)" fill="#8b5cf6" fill-opacity="0.9"/>
+        <rect x="110" y="65" width="52" height="4" transform="rotate(-8 110 65)" fill="#e9d5ff" fill-opacity="0.65"/>
+        <rect x="166" y="68" width="38" height="3" transform="rotate(-8 166 68)" fill="#c4b5fd" fill-opacity="0.45"/>
+        <path d="M242 92 L246 105 L259 109 L246 113 L242 126 L238 113 L225 109 L238 105 Z" fill="#b794f6" fill-opacity="0.8"/>
+        <path d="M254 148 L257 156 L265 159 L257 162 L254 170 L251 162 L243 159 L251 156 Z" fill="#f0efe9" fill-opacity="0.5"/>
     </svg>
 
-    <!-- Left Editorial Column Markings: Vertical Kanji ("Music") -->
-    <div class="left-editorial-rail" aria-hidden="true">
-        <div class="kanji-vertical">音楽</div>
-    </div>
+    <!-- Top-Left & Left Sparkle Stars -->
+    <svg class="left-sparkles" viewBox="0 0 80 140" fill="none" aria-hidden="true">
+        <path d="M46 18 L51 34 L67 39 L51 44 L46 60 L41 44 L25 39 L41 34 Z" fill="#9d75f0" fill-opacity="0.72"/>
+        <path d="M20 82 L23 90 L31 93 L23 96 L20 104 L17 96 L9 93 L17 90 Z" fill="#b794f6" fill-opacity="0.58"/>
+    </svg>
 
-    <!-- Subtle Right Editorial Stamp -->
-    <div class="right-editorial-stamp" aria-hidden="true">
-        <span>HELIOT</span>
-        <span>MUSIC</span>
-        <span>ENGINE</span>
-    </div>
+    <!-- Bottom graffiti scribble -->
+    <svg class="scribble-bottom" viewBox="0 0 240 40" fill="none" aria-hidden="true">
+        <path d="M4 34C26 10 38 30 56 16C74 2 80 28 106 20C132 12 142 32 168 18C194 4 206 28 232 14" stroke="#f0efe9" stroke-width="2" stroke-linecap="round" opacity="0.42"/>
+        <path d="M20 36C48 20 84 36 124 22" stroke="#9d75f0" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+    </svg>
+
+    <!-- Left vertical barcode -->
+    <svg class="left-barcode" viewBox="0 0 18 180" fill="none" aria-hidden="true">
+        <rect x="0" y="6" width="16" height="3" fill="#f0efe9"/><rect x="0" y="12" width="16" height="1.5" fill="#f0efe9"/>
+        <rect x="0" y="17" width="16" height="4" fill="#f0efe9"/><rect x="0" y="25" width="16" height="1" fill="#f0efe9"/>
+        <rect x="0" y="29" width="16" height="2.5" fill="#f0efe9"/><rect x="0" y="36" width="16" height="5" fill="#f0efe9"/>
+        <rect x="0" y="45" width="16" height="1.5" fill="#f0efe9"/><rect x="0" y="50" width="16" height="3" fill="#f0efe9"/>
+        <rect x="0" y="58" width="16" height="2" fill="#f0efe9"/><rect x="0" y="64" width="16" height="4.5" fill="#f0efe9"/>
+        <rect x="0" y="74" width="16" height="1.5" fill="#f0efe9"/><rect x="0" y="79" width="16" height="3" fill="#f0efe9"/>
+        <rect x="0" y="88" width="16" height="5" fill="#f0efe9"/><rect x="0" y="97" width="16" height="2" fill="#f0efe9"/>
+        <rect x="0" y="103" width="16" height="1.5" fill="#f0efe9"/><rect x="0" y="108" width="16" height="4" fill="#f0efe9"/>
+        <rect x="0" y="117" width="16" height="2" fill="#f0efe9"/><rect x="0" y="124" width="16" height="3.5" fill="#f0efe9"/>
+        <rect x="0" y="132" width="16" height="1.5" fill="#f0efe9"/><rect x="0" y="138" width="16" height="4" fill="#f0efe9"/>
+        <rect x="0" y="147" width="16" height="2" fill="#f0efe9"/><rect x="0" y="154" width="16" height="5" fill="#f0efe9"/>
+        <rect x="0" y="164" width="16" height="2" fill="#f0efe9"/><rect x="0" y="170" width="16" height="3" fill="#f0efe9"/>
+    </svg>
+
+    <!-- Bottom-left horizontal barcode -->
+    <svg class="bottom-barcode" viewBox="0 0 110 26" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="2" height="22" fill="#f0efe9"/><rect x="6" y="2" width="1" height="22" fill="#f0efe9"/>
+        <rect x="10" y="2" width="3" height="22" fill="#f0efe9"/><rect x="16" y="2" width="1" height="22" fill="#f0efe9"/>
+        <rect x="20" y="2" width="2" height="22" fill="#f0efe9"/><rect x="25" y="2" width="4" height="22" fill="#f0efe9"/>
+        <rect x="32" y="2" width="1.5" height="22" fill="#f0efe9"/><rect x="36" y="2" width="2.5" height="22" fill="#f0efe9"/>
+        <rect x="42" y="2" width="1" height="22" fill="#f0efe9"/><rect x="46" y="2" width="3.5" height="22" fill="#f0efe9"/>
+        <rect x="53" y="2" width="2" height="22" fill="#f0efe9"/><rect x="58" y="2" width="1" height="22" fill="#f0efe9"/>
+        <rect x="62" y="2" width="4" height="22" fill="#f0efe9"/><rect x="69" y="2" width="1.5" height="22" fill="#f0efe9"/>
+        <rect x="74" y="2" width="2.5" height="22" fill="#f0efe9"/><rect x="80" y="2" width="1" height="22" fill="#f0efe9"/>
+        <rect x="84" y="2" width="3" height="22" fill="#f0efe9"/><rect x="90" y="2" width="2" height="22" fill="#f0efe9"/>
+        <rect x="95" y="2" width="1.5" height="22" fill="#f0efe9"/><rect x="100" y="2" width="3" height="22" fill="#f0efe9"/>
+    </svg>
+
+    <!-- Left subtle purple floral ink stamps -->
+    <svg class="left-florals" viewBox="0 0 64 210" fill="none" aria-hidden="true">
+        <g stroke="#b794f6" stroke-width="1.1" fill="#7c52d6" fill-opacity="0.45">
+            <ellipse cx="22" cy="24" rx="8" ry="13" transform="rotate(-18 22 24)"/>
+            <ellipse cx="36" cy="34" rx="8" ry="13" transform="rotate(32 36 34)"/>
+            <ellipse cx="30" cy="50" rx="8" ry="13" transform="rotate(82 30 50)"/>
+            <ellipse cx="14" cy="48" rx="8" ry="13" transform="rotate(-65 14 48)"/>
+            <ellipse cx="10" cy="34" rx="7" ry="12" transform="rotate(-40 10 34)"/>
+            <ellipse cx="22" cy="112" rx="9" ry="15" transform="rotate(-12 22 112)"/>
+            <ellipse cx="38" cy="124" rx="9" ry="15" transform="rotate(42 38 124)"/>
+            <ellipse cx="30" cy="142" rx="9" ry="15" transform="rotate(92 30 142)"/>
+            <ellipse cx="12" cy="138" rx="9" ry="15" transform="rotate(-60 12 138)"/>
+            <ellipse cx="10" cy="122" rx="8" ry="13" transform="rotate(-35 10 122)"/>
+        </g>
+        <circle cx="22" cy="38" r="5" fill="#1e1338" stroke="#c4b5fd" stroke-width="1"/>
+        <circle cx="23" cy="128" r="6" fill="#1e1338" stroke="#c4b5fd" stroke-width="1"/>
+    </svg>
+
+    <!-- Upper-right wireframe globe icon -->
+    <svg class="wire-globe" viewBox="0 0 64 64" fill="none" stroke="#f0efe9" stroke-width="1.2" aria-hidden="true">
+        <circle cx="32" cy="32" r="24"/>
+        <ellipse cx="32" cy="32" rx="12" ry="24"/>
+        <ellipse cx="32" cy="32" rx="20" ry="24"/>
+        <line x1="8" y1="32" x2="56" y2="32"/>
+        <path d="M12 20h40M12 44h40"/>
+    </svg>
 
     <div class="vst-inner">
         <!-- Top Window Controls -->
@@ -129,15 +120,11 @@
         <!-- 1. TOP BAR -->
         <header class="top-bar">
             <div class="brand-wrap">
-                <div class="brand-crest-box">
-                    <svg class="brand-orbit-logo" viewBox="0 0 74 58" fill="none" aria-hidden="true">
-                        <ellipse cx="37" cy="29" rx="28" ry="11" transform="rotate(-24 37 29)" stroke="#f3efe2" stroke-width="3.2"/>
-                        <path d="M22 10 V48 M48 10 V48 M22 29 H48" stroke="#f3efe2" stroke-width="5.5" stroke-linecap="square"/>
-                        <path d="M58 24 L60 28 L64 30 L60 32 L58 36 L56 32 L52 30 L56 28 Z" fill="#98cfa1"/>
-                    </svg>
-                    <div class="brand-title">HELIOT</div>
-                </div>
-                <div class="brand-sub-stack">
+                <svg class="brand-star" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <path d="M20 1L23.5 16.5L39 20L23.5 23.5L20 39L16.5 23.5L1 20L16.5 16.5L20 1Z" fill="#f0efe9"/>
+                </svg>
+                <div>
+                    <div class="brand-title">heliot</div>
                     <div class="brand-sub">MOTIFLAB</div>
                     <div class="brand-sub2" data-i18n="brand_sub2">MELODY GENERATOR</div>
                 </div>
@@ -145,20 +132,18 @@
 
             <div class="transport-cluster">
                 <button type="button" id="play-btn" class="t-btn t-play-ready" title="Play / Pause (Space)">
-                    <svg id="play-svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8V4z"/></svg>
+                    <svg id="play-svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8V4z"/></svg>
                 </button>
                 <button type="button" id="stop-btn" class="t-btn" title="Stop & Reset">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>
                 </button>
 
                 <div class="bpm-box">
                     <span class="bpm-label">BPM</span>
-                    <div class="bpm-dark-pill">
-                        <input id="bpm-input" class="bpm-input" type="number" min="60" max="180" value="128" aria-label="BPM">
-                        <div class="bpm-arrows">
-                            <button type="button" class="bpm-arr" id="bpm-up-btn" aria-label="Increase BPM">▲</button>
-                            <button type="button" class="bpm-arr" id="bpm-down-btn" aria-label="Decrease BPM">▼</button>
-                        </div>
+                    <input id="bpm-input" class="bpm-input" type="number" min="60" max="180" value="128" aria-label="BPM">
+                    <div class="bpm-arrows">
+                        <button type="button" class="bpm-arr" id="bpm-up-btn" aria-label="Increase BPM">▲</button>
+                        <button type="button" class="bpm-arr" id="bpm-down-btn" aria-label="Decrease BPM">▼</button>
                     </div>
                 </div>
 
@@ -211,10 +196,7 @@
         <div class="vst-collapsible">
             <!-- 2. MUSICAL SETTINGS -->
             <section class="section-box">
-                <div class="settings-heading-row">
-                    <span class="tiny-label settings-heading" data-i18n="musical_settings">MUSICAL SETTINGS</span>
-                    <span class="settings-heading-line" aria-hidden="true"></span>
-                </div>
+                <div class="tiny-label" data-i18n="musical_settings">MUSICAL SETTINGS</div>
                 <div class="settings-grid">
                     <div class="setting-field">
                         <label class="tiny-label" for="key-select" style="font-size:8px;color:#8e919c;" data-i18n="key">KEY</label>
@@ -273,28 +255,24 @@
             <!-- 3. MIDDLE RACK -->
             <section class="mid-rack">
                 <!-- SOUND + TONE KNOB -->
-                <div class="rack-card rack-sound-tone">
-                    <div class="sound-half">
-                        <span class="tiny-label" data-i18n="sound">SOUND</span>
-                        <div class="sound-row">
-                            <div class="sound-badge" id="sound-icon"></div>
-                            <select id="sound-select" class="vst-select" style="flex:1;" aria-label="Sound Preset">
-                                <option value="guitar" selected>Guitar Lead</option>
-                                <option value="keys">Keys / Rhodes</option>
-                                <option value="pluck">Pluck / Synth</option>
-                                <option value="bell">Dark Bell</option>
-                                <option value="pad">Warm Pad</option>
-                                <option value="strings">Strings</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="tone-half">
+                <div class="rack-card">
+                    <span class="tiny-label" data-i18n="sound">SOUND</span>
+                    <div class="sound-row">
+                        <div class="sound-badge" id="sound-icon"></div>
+                        <select id="sound-select" class="vst-select" style="flex:1;" aria-label="Sound Preset">
+                            <option value="guitar" selected>Guitar Lead</option>
+                            <option value="keys">Keys / Rhodes</option>
+                            <option value="pluck">Pluck / Synth</option>
+                            <option value="bell">Dark Bell</option>
+                            <option value="pad">Warm Pad</option>
+                            <option value="strings">Strings</option>
+                        </select>
                         <div class="knob-unit" data-knob="tone" title="Drag up/down or scroll for Tone (dbl-click reset)">
                             <svg class="knob-svg knob-lg" viewBox="0 0 56 56" id="knob-svg-tone">
-                                <path class="knob-track" fill="none" stroke="#283539" stroke-width="4.5" stroke-linecap="round"/>
-                                <path class="knob-fill" fill="none" stroke="#98cfa1" stroke-width="4.5" stroke-linecap="round"/>
-                                <circle cx="28" cy="28" r="16" fill="#0f1719" stroke="#3c4c50" stroke-width="1.4"/>
-                                <circle cx="28" cy="28" r="11.5" fill="#182326" stroke="#2b383c" stroke-width="1"/>
+                                <path class="knob-track" fill="none" stroke="#282b33" stroke-width="4.5" stroke-linecap="round"/>
+                                <path class="knob-fill" fill="none" stroke="#cbe05e" stroke-width="4.5" stroke-linecap="round"/>
+                                <circle cx="28" cy="28" r="16" fill="#121318" stroke="#484b58" stroke-width="1.4"/>
+                                <circle cx="28" cy="28" r="11.5" fill="#1b1d24" stroke="#2f323c" stroke-width="1"/>
                                 <line class="knob-needle" x1="28" y1="28" x2="28" y2="14" stroke="#f0efe9" stroke-width="2.2" stroke-linecap="round"/>
                             </svg>
                             <span class="knob-title" data-i18n="tone">TONE</span>
@@ -323,51 +301,47 @@
                     </div>
                 </div>
 
-                <!-- HUMANIZE, DENSITY, SPACE INDIVIDUAL CARDS -->
-                <div class="knobs-cards-group">
-                    <div class="rack-card knob-card">
+                <!-- HUMANIZE, DENSITY, SPACE KNOBS -->
+                <div class="rack-card" style="justify-content:center;">
+                    <div class="knobs-row">
                         <div class="knob-unit" data-knob="humanize" title="Drag up/down or scroll for Humanize">
                             <span class="knob-title">
                                 <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
                                 <span data-i18n="humanize">HUMANIZE</span>
                             </span>
                             <svg class="knob-svg" viewBox="0 0 56 56" id="knob-svg-humanize">
-                                <path class="knob-track" fill="none" stroke="#283539" stroke-width="4.5" stroke-linecap="round"/>
-                                <path class="knob-fill" fill="none" stroke="#98cfa1" stroke-width="4.5" stroke-linecap="round"/>
-                                <circle cx="28" cy="28" r="15" fill="#0f1719" stroke="#3c4c50" stroke-width="1.4"/>
-                                <circle cx="28" cy="28" r="10.5" fill="#182326" stroke="#2b383c" stroke-width="1"/>
+                                <path class="knob-track" fill="none" stroke="#282b33" stroke-width="4.5" stroke-linecap="round"/>
+                                <path class="knob-fill" fill="none" stroke="#cbe05e" stroke-width="4.5" stroke-linecap="round"/>
+                                <circle cx="28" cy="28" r="15" fill="#121318" stroke="#484b58" stroke-width="1.4"/>
+                                <circle cx="28" cy="28" r="10.5" fill="#1b1d24" stroke="#2f323c" stroke-width="1"/>
                                 <line class="knob-needle" x1="28" y1="28" x2="28" y2="14" stroke="#f0efe9" stroke-width="2" stroke-linecap="round"/>
                             </svg>
                             <span class="knob-val" id="knob-val-humanize">35%</span>
                         </div>
-                    </div>
-                    <div class="rack-card knob-card">
                         <div class="knob-unit" data-knob="density" title="Drag up/down or scroll for Density">
                             <span class="knob-title">
                                 <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="14" width="4" height="7"/><rect x="10" y="9" width="4" height="12"/><rect x="17" y="4" width="4" height="17"/></svg>
                                 <span data-i18n="density">DENSITY</span>
                             </span>
                             <svg class="knob-svg" viewBox="0 0 56 56" id="knob-svg-density">
-                                <path class="knob-track" fill="none" stroke="#283539" stroke-width="4.5" stroke-linecap="round"/>
-                                <path class="knob-fill" fill="none" stroke="#98cfa1" stroke-width="4.5" stroke-linecap="round"/>
-                                <circle cx="28" cy="28" r="15" fill="#0f1719" stroke="#3c4c50" stroke-width="1.4"/>
-                                <circle cx="28" cy="28" r="10.5" fill="#182326" stroke="#2b383c" stroke-width="1"/>
+                                <path class="knob-track" fill="none" stroke="#282b33" stroke-width="4.5" stroke-linecap="round"/>
+                                <path class="knob-fill" fill="none" stroke="#cbe05e" stroke-width="4.5" stroke-linecap="round"/>
+                                <circle cx="28" cy="28" r="15" fill="#121318" stroke="#484b58" stroke-width="1.4"/>
+                                <circle cx="28" cy="28" r="10.5" fill="#1b1d24" stroke="#2f323c" stroke-width="1"/>
                                 <line class="knob-needle" x1="28" y1="28" x2="28" y2="14" stroke="#f0efe9" stroke-width="2" stroke-linecap="round"/>
                             </svg>
                             <span class="knob-val" id="knob-val-density">60%</span>
                         </div>
-                    </div>
-                    <div class="rack-card knob-card">
                         <div class="knob-unit" data-knob="space" title="Drag up/down or scroll for Space">
                             <span class="knob-title">
                                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polyline points="3 7 12 12 21 7"/><line x1="12" y1="12" x2="12" y2="22"/></svg>
                                 <span data-i18n="space">SPACE</span>
                             </span>
                             <svg class="knob-svg" viewBox="0 0 56 56" id="knob-svg-space">
-                                <path class="knob-track" fill="none" stroke="#283539" stroke-width="4.5" stroke-linecap="round"/>
-                                <path class="knob-fill" fill="none" stroke="#98cfa1" stroke-width="4.5" stroke-linecap="round"/>
-                                <circle cx="28" cy="28" r="15" fill="#0f1719" stroke="#3c4c50" stroke-width="1.4"/>
-                                <circle cx="28" cy="28" r="10.5" fill="#182326" stroke="#2b383c" stroke-width="1"/>
+                                <path class="knob-track" fill="none" stroke="#282b33" stroke-width="4.5" stroke-linecap="round"/>
+                                <path class="knob-fill" fill="none" stroke="#cbe05e" stroke-width="4.5" stroke-linecap="round"/>
+                                <circle cx="28" cy="28" r="15" fill="#121318" stroke="#484b58" stroke-width="1.4"/>
+                                <circle cx="28" cy="28" r="10.5" fill="#1b1d24" stroke="#2f323c" stroke-width="1"/>
                                 <line class="knob-needle" x1="28" y1="28" x2="28" y2="14" stroke="#f0efe9" stroke-width="2" stroke-linecap="round"/>
                             </svg>
                             <span class="knob-val" id="knob-val-space">45%</span>
@@ -378,7 +352,7 @@
                 <!-- GENERATE BUTTON -->
                 <div class="generate-wrap">
                     <button type="button" id="generate-btn" class="generate-btn">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                         <span class="generate-text" id="generate-label" data-i18n="generate">GENERATE</span>
                     </button>
                 </div>
@@ -392,7 +366,7 @@
                         <span data-i18n="chord_progression">CHORD PROGRESSION</span>
                     </span>
                     <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <label class="tiny-label" for="bars-select" style="font-size:8px;color:#98cfa1;" data-i18n="bars_label">BARS</label>
+                        <label class="tiny-label" for="bars-select" style="font-size:8px;color:#9d75f0;" data-i18n="bars_label">BARS</label>
                         <select id="bars-select" class="vst-select bars-select" aria-label="Progression Length">
                             <option value="4" selected>4</option>
                             <option value="8">8</option>
@@ -433,24 +407,6 @@
                         <button type="button" class="tool-btn" data-tool="draw" title="Draw note (P)">✎</button>
                         <button type="button" class="tool-btn" data-tool="erase" title="Erase note (E)">⌫</button>
                         <button type="button" class="tool-btn" id="quantize-btn" title="Quantize + Drag .mid (Alt+Q)">▦</button>
-                        <button type="button" class="tool-btn" id="undo-btn" title="Undo (Ctrl+Z)">↶</button>
-                        <button type="button" class="tool-btn" id="redo-btn" title="Redo (Ctrl+Y)">↷</button>
-                        <select id="snap-select" class="vst-select" style="height:26px;font-size:10px;padding:0 18px 0 7px;" aria-label="Grid Snap" title="Grid Snap (Keys 1-5)">
-                            <option value="1" selected>1/4</option>
-                            <option value="0.5">1/8</option>
-                            <option value="0.25">1/16</option>
-                            <option value="0.3333">1/8T</option>
-                            <option value="0.1667">1/16T</option>
-                        </select>
-                        <button type="button" class="tool-btn" id="zoom-out-btn" title="Zoom Out">−</button>
-                        <button type="button" class="tool-btn" id="zoom-in-btn" title="Zoom In">+</button>
-                        <button type="button" class="tool-btn tool-pill" id="zoom-fit-btn" title="Fit / Reset Zoom">FIT</button>
-                    </div>
-                </div>
-
-                <!-- Urban & FL Studio FX Micro-Bar -->
-                <div class="fx-subbar" id="fx-subbar">
-                    <div class="fx-subbar-left">
                         <button type="button" class="tool-btn tool-pill" id="chop-btn" title="Chop / Slicer (Alt+U)" data-i18n="tool_chop">CHOP</button>
                         <button type="button" class="tool-btn tool-pill" id="arp-btn" title="Arpeggiator (Alt+A)" data-i18n="tool_arp">ARP</button>
                         <button type="button" class="tool-btn tool-pill" id="strum-btn" title="Strum Chords (Alt+S)" data-i18n="tool_strum">STRUM</button>
@@ -467,13 +423,23 @@
                             <option value="fl_half_pulse">Half-Time Pulse</option>
                         </select>
                         <button type="button" class="tool-btn tool-pill" id="rand-rhythm-btn" title="Randomize Rhythm Only (Shift+R)" data-i18n="tool_rand_rhythm">RAND RHYTHM</button>
-                    </div>
-                    <div class="fx-subbar-right">
                         <button type="button" class="tool-btn tool-pill" id="layer-oct-btn" title="Toggle Low Octave Layer (-12 st)" data-i18n="layer_oct">-8va</button>
                         <button type="button" class="tool-btn tool-pill" id="layer-3rd-btn" title="Toggle Diatonic 3rd Harmony Layer" data-i18n="layer_3rd">+3rd</button>
                         <button type="button" class="tool-btn tool-pill" id="layer-808-btn" title="Toggle 808 / Bass Pre-Drop Silence Gap" data-i18n="layer_808">808 GAP</button>
                         <button type="button" class="tool-btn" id="flip-btn" title="Flip / Reverse Melody (Alt+Y)">⇄</button>
                         <button type="button" class="tool-btn" id="halftime-btn" title="Half-Time 0.5x (Alt+H)">½×</button>
+                        <button type="button" class="tool-btn" id="undo-btn" title="Undo (Ctrl+Z)">↶</button>
+                        <button type="button" class="tool-btn" id="redo-btn" title="Redo (Ctrl+Y)">↷</button>
+                        <select id="snap-select" class="vst-select" style="height:26px;font-size:10px;padding:0 22px 0 8px;" aria-label="Grid Snap" title="Grid Snap (Keys 1-5)">
+                            <option value="1" selected>1/4</option>
+                            <option value="0.5">1/8</option>
+                            <option value="0.25">1/16</option>
+                            <option value="0.3333">1/8T</option>
+                            <option value="0.1667">1/16T</option>
+                        </select>
+                        <button type="button" class="tool-btn" id="zoom-out-btn" title="Zoom Out">−</button>
+                        <button type="button" class="tool-btn" id="zoom-in-btn" title="Zoom In">+</button>
+                        <button type="button" class="tool-btn tool-pill" id="zoom-fit-btn" title="Fit / Reset Zoom">FIT</button>
                     </div>
                 </div>
 
@@ -530,7 +496,7 @@
                     <span class="midi-dot"></span>
                     <span style="letter-spacing:0.12em;" data-i18n="midi_out_btn">MIDI OUT</span>
                 </button>
-                <span class="footer-version">v1.3.0</span>
+                <span style="color:#8b8e98;letter-spacing:0.08em;">v1.3.0</span>
             </div>
         </footer>
     </div>
@@ -664,7 +630,7 @@
 
         <div class="settings-subbox">
             <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span class="tiny-label" style="color:var(--sage-bright);" data-i18n="webmidi_section">WEB MIDI API (LIVE)</span>
+                <span class="tiny-label" style="color:var(--purple-bright);" data-i18n="webmidi_section">WEB MIDI API (LIVE)</span>
                 <button type="button" class="modal-btn" id="midi-refresh-btn" style="height:22px;padding:0 8px;font-size:9px;" data-i18n="refresh">REFRESH</button>
             </div>
             <div class="setting-field">
@@ -691,7 +657,7 @@
         </div>
 
         <div class="settings-subbox">
-            <span class="tiny-label" style="color:var(--sage-bright);" data-i18n="idea_fuel_section">IDEA FUEL (OPTIONAL)</span>
+            <span class="tiny-label" style="color:var(--purple-bright);" data-i18n="idea_fuel_section">IDEA FUEL (OPTIONAL)</span>
             <div class="setting-field">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                     <span class="tiny-label" style="font-size:8px;color:#8e919c;" data-i18n="midi_seed_lbl">WEB MIDI LIVE CAPTURE SEED</span>
@@ -732,7 +698,7 @@
 <!-- Skippable Muted Intro Splash Modal (No audio stream) -->
 <div class="chord-modal-backdrop" id="intro-modal">
     <div class="intro-modal">
-        <video id="intro-video" class="intro-video" src="./gemini_generated_video_297ba192.mp4" muted playsinline preload="none"></video>
+        <video id="intro-video" class="intro-video" src="./assets/heliot_intro_muted.mp4" muted playsinline preload="none"></video>
         <div class="modal-actions" style="justify-content:space-between;align-items:center;">
             <span class="tiny-label" style="color:#8e919c;">heliot — MOTIFLAB</span>
             <button type="button" class="modal-btn primary" id="intro-skip-btn" data-i18n="intro_skip">SKIP INTRO</button>
