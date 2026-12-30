@@ -9,15 +9,21 @@ local_tokens.json
 node_modules/
 build/
 dist/
+_site/
+.sass-cache/
+.jekyll-cache/
 *.vst3
 *.dll
 *.pdb
 
-# Python / OS / Logs
+# Python / OS / Temp / Logs
 __pycache__/
 *.pyc
 *.pyo
 *.log
+*.tmp
+*.bak
+tmp/
 .DS_Store
 Thumbs.db
 desktop.ini
