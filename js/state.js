@@ -5,7 +5,7 @@ export const SUBSTEPS_PER_LOOP = 64;
 
 export const STORAGE_KEYS = {
     PRESET: 'heliot_saved_preset',
-    FREESOUND_KEY: 'heliot_freesound_token'
+    LANG: 'heliot_lang'
 };
 
 export const DEFAULT_KNOBS = {
@@ -16,13 +16,15 @@ export const DEFAULT_KNOBS = {
 };
 
 export const state = {
-    genre: 'rock',
+    lang: 'en',
     key: 'E',
     scale: 'minor',
     vibe: 'nostalgic',
     sound: 'guitar',
     bpm: 128,
     structure: 'A-B',
+    barCount: 4,
+    rollZoom: 1,
     tone: DEFAULT_KNOBS.tone,
     humanize: DEFAULT_KNOBS.humanize,
     density: DEFAULT_KNOBS.density,
@@ -34,6 +36,9 @@ export const state = {
     halfTime: false,
     chords: [],
     melody: [],
+    baseChords: [],
+    baseMelody: [],
+    selectedNoteIds: [],
     isPlaying: false
 };
 
@@ -48,8 +53,12 @@ const redoStack = [];
 
 function cloneSnapshot() {
     return JSON.stringify({
+        barCount: state.barCount,
         chords: state.chords,
-        melody: state.melody
+        melody: state.melody,
+        baseChords: state.baseChords,
+        baseMelody: state.baseMelody,
+        selectedNoteIds: state.selectedNoteIds
     });
 }
 
@@ -65,6 +74,10 @@ export function undo() {
     const prev = JSON.parse(undoStack.pop());
     state.chords = prev.chords;
     state.melody = prev.melody;
+    state.baseChords = prev.baseChords || prev.chords;
+    state.baseMelody = prev.baseMelody || prev.melody;
+    state.barCount = prev.barCount || (prev.chords?.length || 4);
+    state.selectedNoteIds = prev.selectedNoteIds || [];
     return true;
 }
 
@@ -74,6 +87,10 @@ export function redo() {
     const next = JSON.parse(redoStack.pop());
     state.chords = next.chords;
     state.melody = next.melody;
+    state.baseChords = next.baseChords || next.chords;
+    state.baseMelody = next.baseMelody || next.melody;
+    state.barCount = next.barCount || (next.chords?.length || 4);
+    state.selectedNoteIds = next.selectedNoteIds || [];
     return true;
 }
 
@@ -88,15 +105,6 @@ export function readStorage(key) {
 export function writeStorage(key, value) {
     try {
         localStorage.setItem(key, value);
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-export function removeStorage(key) {
-    try {
-        localStorage.removeItem(key);
         return true;
     } catch {
         return false;

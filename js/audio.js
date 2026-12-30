@@ -1,5 +1,17 @@
-import { state, SUBSTEPS_PER_LOOP } from './state.js';
-import { GENRES } from './theory.js';
+import { state } from './state.js';
+import { getVibeSwing } from './theory.js';
+
+function getTotalBars() {
+    return Math.max(1, state.chords?.length || state.barCount || 4);
+}
+
+function getLoopBeats() {
+    return getTotalBars() * 4;
+}
+
+function getLoopSubsteps() {
+    return getTotalBars() * 16;
+}
 
 const LOOKAHEAD_SEC = 0.12;
 const SCHED_INTERVAL_MS = 25;
@@ -34,9 +46,6 @@ let frameListener = null;
 let midiOutHook = null;
 let midiStopHook = null;
 
-let textureAudio = null;
-let activeTexture = null;
-
 export function setAudioFrameListener(fn) {
     frameListener = fn;
 }
@@ -44,34 +53,6 @@ export function setAudioFrameListener(fn) {
 export function setMidiOutputHooks({ onNote, onStop }) {
     midiOutHook = onNote || null;
     midiStopHook = onStop || null;
-}
-
-export function setTextureSample(sample) {
-    clearTextureSample();
-    if (!sample || !sample.previewUrl) return null;
-    activeTexture = sample;
-    textureAudio = new Audio(sample.previewUrl);
-    textureAudio.loop = true;
-    textureAudio.volume = 0.22;
-    if (state.isPlaying) {
-        textureAudio.play().catch(() => {});
-    }
-    return activeTexture;
-}
-
-export function clearTextureSample() {
-    if (textureAudio) {
-        try {
-            textureAudio.pause();
-            textureAudio.currentTime = 0;
-        } catch {}
-    }
-    textureAudio = null;
-    activeTexture = null;
-}
-
-export function getActiveTextureSample() {
-    return activeTexture;
 }
 
 export function ensureAudio() {
@@ -123,9 +104,9 @@ export function installAudioUnlock() {
 
 export function updateMasterTone() {
     if (!audioCtx || !masterFilter) return;
-    const isUnderwater = state.genre === 'rnb';
-    const minHz = isUnderwater ? 320 : 550;
-    const spanHz = isUnderwater ? 7800 : 12500;
+    const isWarm = state.vibe === 'dreamy';
+    const minHz = isWarm ? 360 : 550;
+    const spanHz = isWarm ? 8600 : 12500;
     const freq = minHz + Math.pow(state.tone / 100, 1.85) * spanHz;
     masterFilter.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
 }
@@ -309,7 +290,9 @@ export async function auditionChord(idx) {
     const chordCfg = { type: 'triangle', atk: 0.018, dec: 0.25, sus: 0.6, rel: 0.32, fHz: 1800 };
     const bassCfg = { type: 'sine', atk: 0.010, dec: 0.18, sus: 0.65, rel: 0.18, fHz: 420 };
     ch.midiNotes.forEach((m, i) => {
-        const strumSec = ch.strumOffsets?.[i] ? ch.strumOffsets[i] * 0.5 : i * 0.008;
+        const strumSec = ch.strumOffsets && ch.strumOffsets[i] !== undefined
+            ? ch.strumOffsets[i] * 0.5
+            : i * 0.008;
         playSynthVoice(m, ctx.currentTime + strumSec, 0.72, 0.10, chordCfg);
     });
     playSynthVoice(Math.max(36, ch.rootMidi), ctx.currentTime, 0.7, 0.19, bassCfg);
@@ -334,10 +317,11 @@ function emitLiveMidi(channel, midi, velocityNorm, audioStartTime, durSec) {
 }
 
 function scheduleSubStep(subIdx, t) {
+    const totalBeats = getLoopBeats();
     const beatDur = 60 / state.bpm;
     const stepStart = subIdx * 0.25;
     const stepEnd = stepStart + 0.25;
-    const swing = (GENRES[state.genre]?.swing || 0) * (state.humanize / 100);
+    const swing = getVibeSwing(state.vibe, state.genre) * (state.humanize / 100);
     const swOff = (subIdx % 2 === 1) ? swing * beatDur * 0.16 : 0;
 
     const barIdx = Math.floor(subIdx / 16);
@@ -349,7 +333,9 @@ function scheduleSubStep(subIdx, t) {
             const chordCfg = { type: 'triangle', atk: 0.025, dec: 0.35, sus: 0.62, rel: 0.30, fHz: 1750 };
             const chordDur = beatDur * 3.85;
             ch.midiNotes.forEach((m, i) => {
-                const strumDelay = ch.strumOffsets?.[i] ? ch.strumOffsets[i] * beatDur : i * 0.006;
+                const strumDelay = ch.strumOffsets && ch.strumOffsets[i] !== undefined
+                    ? ch.strumOffsets[i] * beatDur
+                    : i * 0.006;
                 const startAt = t + swOff + strumDelay;
                 playSynthVoice(m, startAt, chordDur, 0.095, chordCfg);
                 emitLiveMidi(0, m, 0.6, startAt, chordDur);
@@ -387,7 +373,7 @@ function scheduleSubStep(subIdx, t) {
         for (let i = 0; i < mel.length; i++) {
             const n = mel[i];
             const effStep = ht ? n.step * 2 : n.step;
-            if (effStep >= 16 || effStep >= stepEnd - 0.0001) break;
+            if (effStep >= totalBeats || effStep >= stepEnd - 0.0001) break;
             if (effStep < stepStart - 0.0001) continue;
 
             const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
@@ -406,6 +392,9 @@ function scheduleSubStep(subIdx, t) {
 function runScheduler() {
     if (!state.isPlaying || !audioCtx) return;
 
+    const totalSubsteps = getLoopSubsteps();
+    curSubStep = curSubStep % totalSubsteps;
+
     if (nextTime < audioCtx.currentTime - 0.08) {
         nextTime = audioCtx.currentTime + 0.01;
     }
@@ -417,13 +406,15 @@ function runScheduler() {
 
         scheduleSubStep(curSubStep, nextTime);
         nextTime += subDur;
-        curSubStep = (curSubStep + 1) % SUBSTEPS_PER_LOOP;
+        curSubStep = (curSubStep + 1) % totalSubsteps;
     }
 }
 
 function getCurrentPlayheadInfo() {
+    const totalSubsteps = getLoopSubsteps();
+    const clampedPaused = pausedSubStep % totalSubsteps;
     if (!audioCtx || !stepTimeline.length) {
-        return { pct: (pausedSubStep / SUBSTEPS_PER_LOOP) * 100, subStep: pausedSubStep };
+        return { pct: (clampedPaused / totalSubsteps) * 100, subStep: clampedPaused };
     }
     const now = audioCtx.currentTime;
     let active = stepTimeline[0];
@@ -435,15 +426,16 @@ function getCurrentPlayheadInfo() {
         }
     }
     const frac = Math.max(0, Math.min(1, (now - active.time) / Math.max(0.001, active.dur)));
-    const exactStep = (active.subStep + frac) % SUBSTEPS_PER_LOOP;
+    const exactStep = ((active.subStep % totalSubsteps) + frac) % totalSubsteps;
     return {
-        pct: (exactStep / SUBSTEPS_PER_LOOP) * 100,
-        subStep: active.subStep
+        pct: (exactStep / totalSubsteps) * 100,
+        subStep: active.subStep % totalSubsteps
     };
 }
 
 function animateLoop() {
     if (!state.isPlaying || !audioCtx) return;
+    const totalBars = getTotalBars();
     const { pct, subStep } = getCurrentPlayheadInfo();
     pausedSubStep = subStep;
 
@@ -451,7 +443,8 @@ function animateLoop() {
         frameListener({
             playing: true,
             pct,
-            bar: Math.min(3, Math.floor((pct / 100) * 4)),
+            bar: Math.min(totalBars - 1, Math.floor((pct / 100) * totalBars)),
+            totalBars,
             time: audioCtx.currentTime
         });
     }
@@ -462,13 +455,9 @@ export async function startPlayback() {
     const ctx = await unlockAudio();
     killVoices();
     state.isPlaying = true;
-    curSubStep = pausedSubStep % SUBSTEPS_PER_LOOP;
+    curSubStep = pausedSubStep % getLoopSubsteps();
     stepTimeline = [];
     nextTime = ctx.currentTime + 0.03;
-
-    if (textureAudio) {
-        textureAudio.play().catch(() => {});
-    }
 
     runScheduler();
     clearInterval(schedTimer);
@@ -479,6 +468,8 @@ export async function startPlayback() {
 
 export function pausePlayback() {
     if (!state.isPlaying) return;
+    const totalBars = getTotalBars();
+    const totalSubsteps = totalBars * 16;
     if (audioCtx && stepTimeline.length) {
         pausedSubStep = getCurrentPlayheadInfo().subStep;
     }
@@ -486,17 +477,16 @@ export function pausePlayback() {
     clearInterval(schedTimer);
     cancelAnimationFrame(rafId);
     killVoices();
-    if (textureAudio) {
-        try { textureAudio.pause(); } catch {}
-    }
     if (midiStopHook) midiStopHook();
 
     if (frameListener) {
+        const clampedPaused = pausedSubStep % totalSubsteps;
         frameListener({
             playing: false,
             paused: true,
-            pct: (pausedSubStep / SUBSTEPS_PER_LOOP) * 100,
-            bar: Math.min(3, Math.floor((pausedSubStep / SUBSTEPS_PER_LOOP) * 4)),
+            pct: (clampedPaused / totalSubsteps) * 100,
+            bar: Math.min(totalBars - 1, Math.floor((clampedPaused / totalSubsteps) * totalBars)),
+            totalBars,
             time: audioCtx ? audioCtx.currentTime : 0
         });
     }
@@ -507,12 +497,6 @@ export function stopPlayback() {
     clearInterval(schedTimer);
     cancelAnimationFrame(rafId);
     killVoices();
-    if (textureAudio) {
-        try {
-            textureAudio.pause();
-            textureAudio.currentTime = 0;
-        } catch {}
-    }
     if (midiStopHook) midiStopHook();
     curSubStep = 0;
     pausedSubStep = 0;

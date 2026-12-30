@@ -13,17 +13,26 @@ import {
 } from './state.js';
 import {
     NOTES,
-    GENRES,
+    VIBE_PROFILES,
     PRESETS,
+    getTotalBeats,
     scalePCs,
     parseChordString,
     generateCompositionData,
+    applyCompositionKnobs,
     quantizeNotes,
     flipNotes,
     chopNotes,
     arpeggiateChords,
     strumChords,
-    randomizeNotes
+    randomizeNotes,
+    transposeNotes,
+    shiftNotesStep,
+    nudgeNotesOffset,
+    legatoNotes,
+    duplicateNotes,
+    scaleSelectedVelocity,
+    deleteSelectedNotes
 } from './theory.js';
 import {
     auditionChord,
@@ -35,10 +44,7 @@ import {
     stopPlayback,
     setAudioFrameListener,
     setMidiOutputHooks,
-    resetPlayheadPosition,
-    setTextureSample,
-    clearTextureSample,
-    getActiveTextureSample
+    resetPlayheadPosition
 } from './audio.js';
 import { buildMidiBytes, getMidiFilename } from './midi.js';
 import {
@@ -49,14 +55,7 @@ import {
     sendLiveMidiNote,
     stopAllLiveMidi
 } from './webmidi.js';
-import {
-    getFreesoundToken,
-    saveFreesoundToken,
-    searchFreesound,
-    toggleSamplePreview,
-    stopSamplePreview,
-    downloadSampleFile
-} from './freesound.js';
+import { t } from './i18n.js';
 
 const SOUND_ICONS = {
     guitar: '<svg width="32" height="32" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M27.5 4.5l4 4-2.5 2.5-4-4 2.5-2.5z" fill="currentColor" fill-opacity="0.25"/><path d="M26 10l-9.5 9.5"/><path d="M16.5 14.5c-3-1.2-6.5.2-8.2 3.2-1.8 3.2-1.5 7.5 1 10 2.5 2.5 6.8 2.8 10 1 3-1.7 4.4-5.2 3.2-8.2l-6-6z" fill="currentColor" fill-opacity="0.28"/><circle cx="14.5" cy="21.5" r="2.2" fill="#101115"/><line x1="11" y1="25" x2="14" y2="28"/></svg>',
@@ -70,18 +69,41 @@ const SOUND_ICONS = {
 const PLAY_SVG = '<path d="M6 4l15 8-15 8V4z"/>';
 const PAUSE_SVG = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
 
+const SNAP_KEYS = {
+    1: { val: 1, label: '1/4' },
+    2: { val: 0.5, label: '1/8' },
+    3: { val: 0.25, label: '1/16' },
+    4: { val: 0.3333, label: '1/8T' },
+    5: { val: 0.1667, label: '1/16T' }
+};
+
 let toastTimer = null;
 let editingChordIndex = null;
 let visBars = [];
+let lastWebMidiStatus = null;
+let currentDragMidi = null;
 
-// Cached DOM references & animation state (avoids per-frame DOM queries/repaints)
+function tr(key, vars = {}) {
+    return t(state.lang, key, vars);
+}
+
 const keyElsByMidi = new Map();
 const rowElsByMidi = new Map();
 const melodyMap = new Map();
+let rollViewportWidth = 800;
 let rollCanvasWidth = 800;
+let renderedGridBars = -1;
 let lastUiPlaying = null;
 let lastActiveBar = -1;
 let lastPlayheadVisible = false;
+
+function getBarCount() {
+    return Math.max(1, state.chords?.length || state.barCount || 4);
+}
+
+function getTotalLoopBeats() {
+    return Math.max(getBarCount() * 4, getTotalBeats(state.chords, state.melody));
+}
 
 const chopCfg = { step: 0.25, gate: 0.78, barIndex: null };
 const arpCfg = { mode: 'up-down', step: 0.5, octaves: 1, gate: 0.80 };
@@ -99,20 +121,62 @@ export function showToast(msg) {
     toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+function clearPresetOverrides() {
+    state.customChords = null;
+    state.voicing = null;
+    state.contour = null;
+}
+
 function regenerateLocal(saveHist = true) {
     if (saveHist && state.melody.length) pushHistory();
-    const { chords, melody } = generateCompositionData(state, nextUid);
+    const { chords, melody, baseChords, baseMelody } = generateCompositionData(state, nextUid);
     state.chords = chords;
     state.melody = melody;
+    state.baseChords = baseChords;
+    state.baseMelody = baseMelody;
+    state.selectedNoteIds = [];
+}
+
+function syncBaseFromActive() {
+    state.baseChords = state.chords.map(c => ({
+        ...c,
+        midiNotes: [...(c.midiNotes || [])],
+        strumOffsets: [...(c.strumOffsets || [])]
+    }));
+    state.baseMelody = state.melody.map(n => ({
+        ...n,
+        baseDur: n.baseDur ?? n.dur,
+        baseVel: n.baseVel ?? n.velocity,
+        jitTime: n.jitTime ?? 0,
+        jitVel: n.jitVel ?? 0,
+        densityTier: 0
+    }));
+}
+
+function applyKnobExpressionToUI() {
+    if (!state.baseChords.length && !state.baseMelody.length) return;
+    const { chords, melody } = applyCompositionKnobs(state.baseChords, state.baseMelody, state);
+    state.chords = chords;
+    state.melody = melody;
+    const validIds = new Set(melody.map(n => n.id));
+    state.selectedNoteIds = (state.selectedNoteIds || []).filter(id => validIds.has(id));
+    renderPianoRoll();
+    renderVelocity();
 }
 
 function syncControlsFromState() {
-    el('genre-select').value = state.genre;
     el('key-select').value = state.key;
     el('scale-select').value = state.scale;
     el('vibe-select').value = state.vibe;
     el('sound-select').value = state.sound;
     el('bpm-input').value = state.bpm;
+    const barsSel = el('bars-select');
+    if (barsSel) {
+        const lenStr = String(state.barCount || getBarCount());
+        if (Array.from(barsSel.options).some(o => o.value === lenStr)) {
+            barsSel.value = lenStr;
+        }
+    }
     el('halftime-btn')?.classList.toggle('active', state.halfTime);
     document.querySelectorAll('.struct-btn').forEach(b => b.classList.toggle('active', b.dataset.struct === state.structure));
     ['tone', 'humanize', 'density', 'space'].forEach(k => drawKnob(k, state[k]));
@@ -131,17 +195,88 @@ function downloadMidiFile() {
     const a = document.createElement('a');
     a.href = url;
     a.download = getMidiFilename({
-        genre: state.genre,
+        vibe: state.vibe,
         key: state.key,
         scale: state.scale,
+        chordsCount: getBarCount(),
         halfTime: state.halfTime
     });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function uint8ToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+}
+
+function buildDragMidiPayload() {
+    const bytes = buildMidiBytes({
+        bpm: state.bpm,
+        chords: state.chords,
+        melody: state.melody,
+        halfTime: state.halfTime
+    });
+    const filename = getMidiFilename({
+        vibe: state.vibe,
+        key: state.key,
+        scale: state.scale,
+        chordsCount: getBarCount(),
+        halfTime: state.halfTime
+    });
+    const allLabels = state.chords.map(c => c.label).join(' - ');
+    const chipLabels = state.chords.length > 6
+        ? `${state.chords.slice(0, 4).map(c => c.label).join(' - ')} … (${state.chords.length}B)`
+        : allLabels;
+    const summary = `${allLabels} (${state.bpm} BPM${state.halfTime ? ' • 0.5x' : ''})`;
+    currentDragMidi = {
+        filename,
+        base64: uint8ToBase64(bytes),
+        summary
+    };
+    const fileEl = el('drag-midi-filename');
+    const chordsEl = el('drag-midi-chords');
+    if (fileEl) fileEl.textContent = filename;
+    if (chordsEl) chordsEl.textContent = `${chipLabels} (${state.bpm} BPM)`;
+    return currentDragMidi;
+}
+
+function prepareDragMidiChip(focusChip = true) {
+    buildDragMidiPayload();
+    const bar = el('drag-midi-bar');
+    if (bar) bar.hidden = false;
+    if (focusChip) {
+        el('drag-midi-chip')?.focus({ preventScroll: true });
+    }
+}
+
+function applyLanguage() {
+    document.documentElement.lang = state.lang === 'es' ? 'es' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach(node => {
+        node.textContent = tr(node.dataset.i18n);
+    });
+    const langSel = el('lang-select');
+    if (langSel) langSel.value = state.lang;
+    if (state.chords?.length) renderChords();
+    if (editingChordIndex !== null) {
+        const titleEl = el('chord-modal-title');
+        if (titleEl) titleEl.textContent = tr('chord_edit_title', { n: editingChordIndex + 1 });
+    }
+    if (lastWebMidiStatus) {
+        renderWebMidiUI(lastWebMidiStatus);
+    } else {
+        const pillTxt = el('webmidi-status-text');
+        const modalStatus = el('midi-modal-status');
+        if (pillTxt) pillTxt.textContent = tr('midi_none');
+        if (modalStatus) modalStatus.textContent = tr('midi_none');
+    }
+}
+
 // ================================================================
-// KNOBS (RAF-coalesced pointer drag + SVG attribute updates)
+// KNOBS
 // ================================================================
 function polarToCartesian(cx, cy, r, deg) {
     const rad = (deg * Math.PI) / 180;
@@ -202,6 +337,7 @@ function initKnobs() {
                 pendingRaf = 0;
                 drawKnob(key, state[key]);
                 if (key === 'tone') updateMasterTone();
+                else applyKnobExpressionToUI();
             };
 
             const onMove = (ev) => {
@@ -233,6 +369,7 @@ function initKnobs() {
             state[key] = DEFAULT_KNOBS[key] ?? 50;
             drawKnob(key, state[key]);
             if (key === 'tone') updateMasterTone();
+            else applyKnobExpressionToUI();
             showToast(`${key.toUpperCase()} reset to ${state[key]}%`);
         });
 
@@ -242,6 +379,7 @@ function initKnobs() {
             state[key] = Math.max(0, Math.min(100, state[key] + (e.deltaY < 0 ? step : -step)));
             drawKnob(key, state[key]);
             if (key === 'tone') updateMasterTone();
+            else applyKnobExpressionToUI();
         }, { passive: false });
     });
 }
@@ -292,6 +430,60 @@ function buildPianoRollBase() {
 
     keysEl.appendChild(keysFrag);
     baseEl.appendChild(baseFrag);
+    buildGridColumns(getBarCount());
+}
+
+function buildGridColumns(totalBars) {
+    const bars = Math.max(1, totalBars);
+    const baseEl = el('grid-base');
+    const rulerEl = el('bar-ruler');
+    const totalBeats = bars * 4;
+
+    if (baseEl && renderedGridBars !== bars) {
+        baseEl.querySelectorAll('.v-line').forEach(v => v.remove());
+        const frag = document.createDocumentFragment();
+        for (let i = 1; i < totalBeats; i++) {
+            const v = document.createElement('div');
+            v.className = `v-line ${i % 4 === 0 ? 'bar' : ''}`;
+            v.style.left = `${(i / totalBeats) * 100}%`;
+            frag.appendChild(v);
+        }
+        baseEl.appendChild(frag);
+    }
+
+    if (rulerEl && renderedGridBars !== bars) {
+        rulerEl.innerHTML = '';
+        rulerEl.style.gridTemplateColumns = `repeat(${bars * 2}, 1fr)`;
+        const rFrag = document.createDocumentFragment();
+        for (let b = 1; b <= bars; b++) {
+            const c1 = document.createElement('div');
+            c1.className = 'ruler-cell bar-start';
+            c1.textContent = `${b}.1`;
+            const c2 = document.createElement('div');
+            c2.className = 'ruler-cell';
+            c2.textContent = `${b}.2`;
+            rFrag.appendChild(c1);
+            rFrag.appendChild(c2);
+        }
+        rulerEl.appendChild(rFrag);
+    }
+    renderedGridBars = bars;
+}
+
+function syncRollWidth() {
+    const totalBars = getBarCount();
+    const rollCanvas = el('roll-canvas');
+    if (rollCanvas && rollCanvas.clientWidth > 0) {
+        rollViewportWidth = rollCanvas.clientWidth;
+    }
+    rollCanvasWidth = Math.max(
+        rollViewportWidth,
+        Math.round(rollViewportWidth * (totalBars / 4) * (state.rollZoom || 1))
+    );
+    const rollInner = el('roll-scroll-inner');
+    const velInner = el('vel-scroll-inner');
+    if (rollInner) rollInner.style.width = `${rollCanvasWidth}px`;
+    if (velInner) velInner.style.width = `${rollCanvasWidth}px`;
 }
 
 function updateScaleHighlights() {
@@ -309,22 +501,63 @@ function updateSoundIcon() {
 }
 
 export function renderChords() {
+    const track = el('chord-track');
+    if (!track) return;
+    track.innerHTML = '';
+    const barWord = tr('bar');
+    const frag = document.createDocumentFragment();
+
     state.chords.forEach((c, i) => {
-        const nameEl = el(`chord-name-${i}`);
-        const romEl = el(`chord-rom-${i}`);
-        if (nameEl) nameEl.textContent = c.label;
-        if (romEl) romEl.textContent = c.roman;
+        const card = document.createElement('div');
+        card.className = `chord-card${lastActiveBar === i ? ' active' : ''}`;
+        card.id = `chord-${i}`;
+        card.dataset.chordIdx = String(i);
+
+        const left = document.createElement('div');
+        const lbl = document.createElement('span');
+        lbl.className = 'chord-bar-lbl';
+        lbl.textContent = `${barWord} ${i + 1}`;
+        const name = document.createElement('span');
+        name.className = 'chord-name';
+        name.id = `chord-name-${i}`;
+        name.textContent = c.label;
+        left.appendChild(lbl);
+        left.appendChild(name);
+
+        const rom = document.createElement('span');
+        rom.className = 'chord-roman';
+        rom.id = `chord-rom-${i}`;
+        rom.textContent = c.roman;
+
+        card.appendChild(left);
+        card.appendChild(rom);
+        frag.appendChild(card);
     });
+
+    track.appendChild(frag);
+    const barsSel = el('bars-select');
+    if (barsSel) {
+        const valStr = String(state.chords.length);
+        if (Array.from(barsSel.options).some(o => o.value === valStr)) {
+            barsSel.value = valStr;
+        }
+    }
 }
 
 export function renderPianoRoll() {
     const notesEl = el('notes-layer');
     if (!notesEl) return;
 
+    const totalBars = getBarCount();
+    const totalBeats = totalBars * 4;
+    buildGridColumns(totalBars);
+    syncRollWidth();
+
     updateScaleHighlights();
     notesEl.innerHTML = '';
     melodyMap.clear();
 
+    const selSet = new Set(state.selectedNoteIds || []);
     const rows = MAX_MIDI - MIN_MIDI + 1;
     const rowH = 100 / rows;
     const frag = document.createDocumentFragment();
@@ -334,8 +567,8 @@ export function renderPianoRoll() {
             ch.midiNotes.forEach((m, nIdx) => {
                 if (m < MIN_MIDI || m > MAX_MIDI) return;
                 const strumBeat = ch.strumOffsets?.[nIdx] || 0;
-                const leftPct = bIdx * 25 + 0.2 + (strumBeat / 16) * 100;
-                const widthPct = Math.max(4, 24.4 - (strumBeat / 16) * 100);
+                const leftPct = ((bIdx * 4 + strumBeat) / totalBeats) * 100 + 0.05;
+                const widthPct = Math.max(0.8, ((3.88 - strumBeat) / totalBeats) * 100);
                 const d = document.createElement('div');
                 d.className = 'note-block chord';
                 d.dataset.chordBar = String(bIdx);
@@ -353,10 +586,11 @@ export function renderPianoRoll() {
             melodyMap.set(n.id, n);
             if (n.midi < MIN_MIDI || n.midi > MAX_MIDI) return;
             const d = document.createElement('div');
-            d.className = 'note-block melody';
+            d.className = `note-block melody${selSet.has(n.id) ? ' selected' : ''}`;
             d.dataset.noteId = String(n.id);
-            d.style.left = `${(n.step / 16) * 100}%`;
-            d.style.width = `${Math.max(0.65, (n.dur / 16) * 100 - 0.14)}%`;
+            const visualStep = Math.max(0, n.step + (n.offset || 0));
+            d.style.left = `${(visualStep / totalBeats) * 100}%`;
+            d.style.width = `${Math.max(0.28, (n.dur / totalBeats) * 100 - 0.08)}%`;
             d.style.top = `${((MAX_MIDI - n.midi) / rows) * 100}%`;
             d.style.height = `${rowH}%`;
             if (n.dur >= 0.24) d.textContent = NOTES[n.midi % 12];
@@ -365,21 +599,28 @@ export function renderPianoRoll() {
     }
 
     notesEl.appendChild(frag);
+    const dragBar = el('drag-midi-bar');
+    if (dragBar && !dragBar.hidden) {
+        buildDragMidiPayload();
+    }
 }
 
 export function renderVelocity() {
-    const vc = el('vel-canvas');
+    const vc = el('vel-scroll-inner');
     if (!vc) return;
     vc.innerHTML = '';
 
+    const totalBeats = getTotalLoopBeats();
+    const selSet = new Set(state.selectedNoteIds || []);
     const frag = document.createDocumentFragment();
     const sorted = [...state.melody].sort((a, b) => a.step - b.step);
 
     sorted.forEach(n => {
         const w = document.createElement('div');
-        w.className = 'vel-bar-wrap';
+        w.className = `vel-bar-wrap${selSet.has(n.id) ? ' selected' : ''}`;
         w.dataset.noteId = String(n.id);
-        w.style.left = `${((n.step + 0.18) / 16) * 100}%`;
+        const visualStep = Math.max(0, n.step + (n.offset || 0));
+        w.style.left = `${((visualStep + 0.18) / totalBeats) * 100}%`;
 
         const bar = document.createElement('div');
         bar.className = 'vel-bar';
@@ -417,15 +658,38 @@ function handleAudioFrame({ playing, paused, pct, bar, time }) {
             ph.style.display = shouldShowPh ? 'block' : 'none';
         }
         if (shouldShowPh) {
-            const px = (pct * 0.01 * rollCanvasWidth).toFixed(2);
-            ph.style.transform = `translate3d(${px}px, 0, 0)`;
+            const pxNum = pct * 0.01 * rollCanvasWidth;
+            ph.style.transform = `translate3d(${pxNum.toFixed(2)}px, 0, 0)`;
+
+            const rollCanvas = el('roll-canvas');
+            if (playing && rollCanvas && rollCanvasWidth > rollCanvas.clientWidth + 4) {
+                const viewLeft = rollCanvas.scrollLeft;
+                const viewW = rollCanvas.clientWidth;
+                if (pxNum < viewLeft || pxNum > viewLeft + viewW - 24) {
+                    const nextScroll = Math.max(0, Math.min(rollCanvasWidth - viewW, pxNum - 24));
+                    rollCanvas.scrollLeft = nextScroll;
+                    const vc = el('vel-canvas');
+                    if (vc) vc.scrollLeft = nextScroll;
+                }
+            }
         }
     }
 
     const nextActiveBar = shouldShowPh ? bar : -1;
     if (lastActiveBar !== nextActiveBar) {
         if (lastActiveBar >= 0) el(`chord-${lastActiveBar}`)?.classList.remove('active');
-        if (nextActiveBar >= 0) el(`chord-${nextActiveBar}`)?.classList.add('active');
+        if (nextActiveBar >= 0) {
+            const card = el(`chord-${nextActiveBar}`);
+            const track = el('chord-track');
+            card?.classList.add('active');
+            if (playing && card && track && track.scrollWidth > track.clientWidth + 4) {
+                const cLeft = card.offsetLeft;
+                const cRight = cLeft + card.offsetWidth;
+                if (cLeft < track.scrollLeft || cRight > track.scrollLeft + track.clientWidth) {
+                    track.scrollLeft = Math.max(0, cLeft - 8);
+                }
+            }
+        }
         lastActiveBar = nextActiveBar;
     }
 
@@ -445,6 +709,7 @@ function handleAudioFrame({ playing, paused, pct, bar, time }) {
 // WEB MIDI UI SYNC
 // ================================================================
 function renderWebMidiUI(status) {
+    lastWebMidiStatus = status;
     const pill = el('webmidi-status-pill');
     const pillTxt = el('webmidi-status-text');
     const modalStatus = el('midi-modal-status');
@@ -452,11 +717,12 @@ function renderWebMidiUI(status) {
     const outSel = el('midi-out-select');
 
     const hasDevices = status.inputs.length > 0 || status.outputs.length > 0;
+    const displayText = hasDevices ? status.summaryText : tr('midi_none');
     if (pill) pill.classList.toggle('connected', hasDevices);
-    if (pillTxt) pillTxt.textContent = status.summaryText;
+    if (pillTxt) pillTxt.textContent = displayText;
 
     if (modalStatus) {
-        modalStatus.textContent = status.summaryText;
+        modalStatus.textContent = displayText;
         modalStatus.classList.toggle('offline', !hasDevices);
     }
 
@@ -465,7 +731,10 @@ function renderWebMidiUI(status) {
         if (status.inputs.length) {
             const allOpt = document.createElement('option');
             allOpt.value = 'all';
-            allOpt.textContent = `Todos (${status.inputs.length} conectado${status.inputs.length > 1 ? 's' : ''})`;
+            allOpt.textContent = tr('midi_all_in', {
+                n: status.inputs.length,
+                s: status.inputs.length > 1 ? 's' : ''
+            });
             inSel.appendChild(allOpt);
             status.inputs.forEach(inp => {
                 const o = document.createElement('option');
@@ -476,7 +745,7 @@ function renderWebMidiUI(status) {
         }
         const noneOpt = document.createElement('option');
         noneOpt.value = 'none';
-        noneOpt.textContent = status.inputs.length ? 'Desactivar MIDI IN' : 'Sin dispositivos MIDI';
+        noneOpt.textContent = status.inputs.length ? tr('midi_disable_in') : tr('midi_none');
         inSel.appendChild(noneOpt);
         inSel.value = status.selectedInputId;
     }
@@ -485,7 +754,7 @@ function renderWebMidiUI(status) {
         outSel.innerHTML = '';
         const offOpt = document.createElement('option');
         offOpt.value = 'none';
-        offOpt.textContent = status.outputs.length ? 'Desactivado (Solo Web Audio)' : 'Sin dispositivos MIDI';
+        offOpt.textContent = status.outputs.length ? tr('midi_disabled') : tr('midi_none');
         outSel.appendChild(offOpt);
         status.outputs.forEach(out => {
             const o = document.createElement('option');
@@ -521,6 +790,13 @@ function setTool(t) {
     el('roll-canvas').style.cursor = t === 'erase' ? 'not-allowed' : (t === 'draw' ? 'crosshair' : 'default');
 }
 
+function setSnapValue(val, label) {
+    state.snap = val;
+    const sel = el('snap-select');
+    if (sel) sel.value = String(val);
+    if (label) showToast(`Snap: ${label}`);
+}
+
 function changeBpm(delta) {
     state.bpm = Math.max(60, Math.min(180, state.bpm + delta));
     el('bpm-input').value = state.bpm;
@@ -534,6 +810,7 @@ function applyPresetFxAction(fx) {
             step: fx.step || 0.5,
             octaves: fx.octaves || 1,
             gate: fx.gate ?? 0.8,
+            polyrhythm332: Boolean(fx.polyrhythm332),
             humanize: state.humanize,
             space: state.space
         }, nextUid);
@@ -558,24 +835,31 @@ function loadPreset(id) {
     }
     if (!p) return;
 
-    const { fxAction, name, ...presetParams } = p;
+    clearPresetOverrides();
+    const { fxAction, name, customChords, voicing, contour, genre, ...presetParams } = p;
     Object.assign(state, presetParams);
+    state.barCount = presetParams.barCount || (customChords?.length || 4);
+    state.customChords = customChords || null;
+    state.voicing = voicing || null;
+    state.contour = contour || null;
+
     syncControlsFromState();
     regenerateLocal(true);
     applyPresetFxAction(fxAction);
+    if (fxAction) syncBaseFromActive();
     renderAll();
     showToast(`Preset loaded: ${name || id.replace(/_/g, ' ').toUpperCase()}`);
 }
 
 function saveCurrentPreset() {
     const data = {
-        genre: state.genre,
         key: state.key,
         scale: state.scale,
         vibe: state.vibe,
         sound: state.sound,
         bpm: state.bpm,
         structure: state.structure,
+        barCount: getBarCount(),
         tone: state.tone,
         humanize: state.humanize,
         density: state.density,
@@ -584,7 +868,7 @@ function saveCurrentPreset() {
     if (writeStorage(STORAGE_KEYS.PRESET, JSON.stringify(data))) {
         el('saved-preset-opt').hidden = false;
         el('preset-select').value = 'saved';
-        showToast('Preset saved to browser');
+        showToast(tr('toast_preset_saved'));
     } else {
         showToast('Could not save preset');
     }
@@ -594,7 +878,7 @@ function loadSavedPreset() {
     if (readStorage(STORAGE_KEYS.PRESET)) {
         loadPreset('saved');
     } else {
-        showToast('No saved preset found yet');
+        showToast(tr('toast_no_preset'));
     }
 }
 
@@ -604,7 +888,7 @@ function loadSavedPreset() {
 function openChordModal(idx) {
     editingChordIndex = idx;
     const cur = state.chords[idx]?.label || 'Am';
-    el('chord-modal-title').textContent = `EDIT BAR ${idx + 1} CHORD`;
+    el('chord-modal-title').textContent = tr('chord_edit_title', { n: idx + 1 });
     const input = el('chord-modal-input');
     input.value = cur;
     el('chord-modal').classList.add('show');
@@ -624,11 +908,12 @@ function saveChordModal() {
     const val = el('chord-modal-input').value;
     const parsed = parseChordString(val);
     if (!parsed) {
-        showToast('Invalid chord symbol (e.g. Am, F#m7, Cmaj7)');
+        showToast(tr('toast_invalid_chord'));
         return;
     }
     pushHistory();
     state.chords[editingChordIndex] = parsed;
+    syncBaseFromActive();
     const idx = editingChordIndex;
     closeChordModal();
     renderAll();
@@ -653,6 +938,29 @@ function openChopModal() {
         showToast('No melody notes to chop');
         return;
     }
+    const barRow = el('chop-bar-row');
+    if (barRow) {
+        const totalBars = getBarCount();
+        barRow.innerHTML = '';
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'fx-chip';
+        allBtn.dataset.bar = 'all';
+        allBtn.textContent = tr('all_bars');
+        barRow.appendChild(allBtn);
+
+        for (let i = 0; i < totalBars; i++) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'fx-chip';
+            b.dataset.bar = String(i);
+            b.textContent = `${tr('bar')} ${i + 1}`;
+            barRow.appendChild(b);
+        }
+        if (chopCfg.barIndex !== null && chopCfg.barIndex >= totalBars) {
+            chopCfg.barIndex = null;
+        }
+    }
     syncChopModalUI();
     el('chop-modal').classList.add('show');
 }
@@ -663,17 +971,22 @@ function closeChopModal() {
 
 function applyChopModal() {
     if (!state.melody.length) return closeChopModal();
-    const { notes, choppedAny } = chopNotes(state.melody, chopCfg, nextUid);
+    const { notes, choppedAny } = chopNotes(state.melody, {
+        ...chopCfg,
+        totalBeats: getTotalLoopBeats()
+    }, nextUid);
     if (!choppedAny) {
         showToast('No notes matched target bar');
         return;
     }
     pushHistory();
     state.melody = notes;
+    state.selectedNoteIds = [];
+    syncBaseFromActive();
     closeChopModal();
     renderPianoRoll();
     renderVelocity();
-    showToast('Chop applied (Alt+U)');
+    showToast(tr('toast_chop'));
 }
 
 function syncArpModalUI() {
@@ -712,220 +1025,75 @@ function applyArpModal() {
         humanize: state.humanize,
         space: state.space
     }, nextUid);
+    state.selectedNoteIds = [];
+    syncBaseFromActive();
     closeArpModal();
     renderPianoRoll();
     renderVelocity();
-    showToast(`Arpeggiated (${arpCfg.mode.toUpperCase()} • Alt+A)`);
-}
-
-function refreshFreesoundBadge() {
-    const hasToken = Boolean(getFreesoundToken());
-    const badge = el('samples-token-badge');
-    const notice = el('samples-no-token');
-    const texBox = el('samples-active-texture');
-    const texLbl = el('samples-texture-label');
-    const activeTex = getActiveTextureSample();
-
-    if (badge) {
-        badge.textContent = hasToken ? '● API READY' : '○ NO TOKEN';
-        badge.classList.toggle('offline', !hasToken);
-    }
-    if (notice) {
-        notice.hidden = hasToken;
-    }
-    if (texBox && texLbl) {
-        texBox.hidden = !activeTex;
-        if (activeTex) {
-            texLbl.textContent = `TEXTURA ACTIVA: ${activeTex.name.slice(0, 28)}`;
-        }
-    }
+    showToast(tr('toast_arp', { mode: arpCfg.mode.toUpperCase() }));
 }
 
 function openSettingsModal() {
-    const inp = el('freesound-key-input');
-    if (inp) inp.value = getFreesoundToken();
+    const langSel = el('lang-select');
+    if (langSel) langSel.value = state.lang;
+    if (state.chords?.length) renderChords();
     refreshWebMIDI().then(renderWebMidiUI);
     el('settings-modal').classList.add('show');
 }
 
-function closeSettingsModal(saveToken = true) {
-    if (saveToken) {
-        const inp = el('freesound-key-input');
-        if (inp) saveFreesoundToken(inp.value);
-        refreshFreesoundBadge();
-    }
+function closeSettingsModal() {
     el('settings-modal').classList.remove('show');
 }
 
-function openSamplesModal() {
-    refreshFreesoundBadge();
-    el('samples-modal').classList.add('show');
-    setTimeout(() => el('samples-query-input')?.focus(), 40);
-}
-
-function closeSamplesModal() {
-    stopSamplePreview();
-    el('samples-modal').classList.remove('show');
-}
-
-function renderSampleResults(items, statusMsg = '') {
-    const box = el('samples-results');
-    if (!box) return;
-    box.innerHTML = '';
-
-    if (statusMsg) {
-        const div = document.createElement('div');
-        div.className = 'samples-empty';
-        div.textContent = statusMsg;
-        box.appendChild(div);
-        return;
-    }
-
-    if (!items.length) {
-        const div = document.createElement('div');
-        div.className = 'samples-empty';
-        div.textContent = 'No se encontraron samples para esa búsqueda.';
-        box.appendChild(div);
-        return;
-    }
-
-    const frag = document.createDocumentFragment();
-    items.forEach(sample => {
-        const row = document.createElement('div');
-        row.className = 'sample-row';
-
-        const meta = document.createElement('div');
-        meta.className = 'sample-meta';
-        const title = document.createElement('div');
-        title.className = 'sample-title';
-        title.textContent = sample.name;
-        const sub = document.createElement('div');
-        sub.className = 'sample-sub';
-        sub.textContent = `${sample.duration}s • by ${sample.username}`;
-        meta.appendChild(title);
-        meta.appendChild(sub);
-
-        const actions = document.createElement('div');
-        actions.className = 'sample-actions';
-
-        const prevBtn = document.createElement('button');
-        prevBtn.type = 'button';
-        prevBtn.className = 'sample-btn';
-        prevBtn.textContent = '▶';
-        prevBtn.title = 'Preescuchar';
-        prevBtn.addEventListener('click', async () => {
-            await toggleSamplePreview(sample.previewUrl, (activeUrl) => {
-                document.querySelectorAll('#samples-results .sample-btn.playing').forEach(b => {
-                    b.classList.remove('playing');
-                    b.textContent = '▶';
-                });
-                if (activeUrl === sample.previewUrl) {
-                    prevBtn.classList.add('playing');
-                    prevBtn.textContent = '■';
-                }
-            });
-        });
-
-        const useBtn = document.createElement('button');
-        useBtn.type = 'button';
-        useBtn.className = 'sample-btn';
-        useBtn.textContent = '＋ Usar';
-        useBtn.title = 'Cargar como textura sincronizada al Play';
-        useBtn.addEventListener('click', () => {
-            setTextureSample(sample);
-            refreshFreesoundBadge();
-            showToast(`Textura cargada: ${sample.name.slice(0, 24)}`);
-        });
-
-        const dlBtn = document.createElement('button');
-        dlBtn.type = 'button';
-        dlBtn.className = 'sample-btn';
-        dlBtn.textContent = '⬇';
-        dlBtn.title = 'Descargar MP3';
-        dlBtn.addEventListener('click', async () => {
-            await downloadSampleFile(sample);
-            showToast(`Descargando: ${sample.name.slice(0, 24)}`);
-        });
-
-        actions.appendChild(prevBtn);
-        actions.appendChild(useBtn);
-        actions.appendChild(dlBtn);
-        row.appendChild(meta);
-        row.appendChild(actions);
-        frag.appendChild(row);
-    });
-
-    box.appendChild(frag);
-}
-
-async function runSampleSearch(queryText) {
-    refreshFreesoundBadge();
-    if (!getFreesoundToken()) {
-        renderSampleResults([], 'Ingresa tu Freesound API Key gratuita para buscar samples.');
-        return;
-    }
-
-    renderSampleResults([], 'Buscando en Freesound...');
-    const res = await searchFreesound(queryText, 8);
-    if (!res.ok) {
-        if (res.error === 'ABORTED') return;
-        if (res.error === 'INVALID_TOKEN') {
-            renderSampleResults([], 'Token de Freesound inválido o expirado.');
-        } else if (res.error === 'NO_TOKEN') {
-            renderSampleResults([], 'Configura tu Freesound API Key para buscar.');
-        } else {
-            renderSampleResults([], 'No se pudo conectar con Freesound. Verifica tu red.');
-        }
-        return;
-    }
-
-    renderSampleResults(res.results);
-}
-
 // ================================================================
-// TOOLBAR HANDLERS
+// TOOLBAR & KEYBOARD ACTION HANDLERS
 // ================================================================
 function handleGenerateClick() {
     regenerateLocal(true);
     resetPlayheadPosition();
     renderAll();
-    showToast(`Generated • ${state.genre.toUpperCase()} in ${state.key} ${state.scale.replace('_', ' ')}`);
+    showToast(`Generated • ${state.vibe.toUpperCase()} • ${state.key} ${state.scale.replace('_', ' ')} (${getBarCount()}B)`);
 }
 
 function handleUndo() {
     if (undo()) {
+        syncControlsFromState();
         renderAll();
-        showToast('Undo');
+        showToast(tr('toast_undo'));
     } else {
-        showToast('Nothing to undo');
+        showToast(tr('toast_no_undo'));
     }
 }
 
 function handleRedo() {
     if (redo()) {
+        syncControlsFromState();
         renderAll();
-        showToast('Redo');
+        showToast(tr('toast_redo'));
     } else {
-        showToast('Nothing to redo');
+        showToast(tr('toast_no_redo'));
     }
 }
 
 function handleQuantize() {
     if (!state.melody.length) return showToast('No melody notes to quantize');
     pushHistory();
-    state.melody = quantizeNotes(state.melody, state.snap);
+    state.melody = quantizeNotes(state.melody, state.snap, getTotalLoopBeats());
+    syncBaseFromActive();
     renderPianoRoll();
     renderVelocity();
-    showToast(`Quantized to 1/${Math.round(4 / state.snap)}`);
+    prepareDragMidiChip(true);
+    showToast(tr('toast_quantized'));
 }
 
 function handleFlip() {
     if (!state.melody.length) return showToast('No melody notes to flip');
     pushHistory();
-    state.melody = flipNotes(state.melody);
+    state.melody = flipNotes(state.melody, getTotalLoopBeats());
+    syncBaseFromActive();
     renderPianoRoll();
     renderVelocity();
-    showToast('Melody flipped horizontally (Alt+Y)');
+    showToast(tr('toast_flipped'));
 }
 
 function handleStrum() {
@@ -933,28 +1101,41 @@ function handleStrum() {
     pushHistory();
     const alreadyStrummed = state.chords.some(c => (c.strumOffsets?.[1] || 0) > 0);
     state.chords = strumChords(state.chords, alreadyStrummed ? 0 : 0.05);
+    syncBaseFromActive();
     renderPianoRoll();
     auditionChord(0);
-    showToast(alreadyStrummed ? 'Chord strum reset' : 'Chords strummed (Alt+S)');
+    showToast(alreadyStrummed ? tr('toast_strum_reset') : tr('toast_strum'));
 }
 
 function handleRandomize() {
     if (!state.melody.length) return showToast('No melody notes to randomize');
     pushHistory();
     state.melody = randomizeNotes(state.melody, state);
+    syncBaseFromActive();
     renderPianoRoll();
     renderVelocity();
-    showToast('Melody & velocity randomized (Alt+R)');
+    showToast(tr('toast_rand'));
 }
 
 function handleHalfTime() {
     state.halfTime = !state.halfTime;
     el('halftime-btn')?.classList.toggle('active', state.halfTime);
-    showToast(state.halfTime ? 'Half-Time 0.5x ON (Gross Beat)' : 'Half-Time OFF (1.0x)');
+    const dragBar = el('drag-midi-bar');
+    if (dragBar && !dragBar.hidden) buildDragMidiPayload();
+    showToast(state.halfTime ? tr('toast_ht_on') : tr('toast_ht_off'));
+}
+
+function commitMelodyMutation(nextMelody, msg) {
+    pushHistory();
+    state.melody = nextMelody;
+    syncBaseFromActive();
+    renderPianoRoll();
+    renderVelocity();
+    if (msg) showToast(msg);
 }
 
 // ================================================================
-// DELEGATED PIANO ROLL & VELOCITY INTERACTION
+// DELEGATED PIANO ROLL, MARQUEE SELECTION & VELOCITY INTERACTION
 // ================================================================
 function bindDelegatedEditors() {
     el('piano-keys').addEventListener('click', (e) => {
@@ -984,21 +1165,44 @@ function bindDelegatedEditors() {
         if (state.tool === 'erase') {
             pushHistory();
             state.melody = state.melody.filter(x => x.id !== noteId);
+            state.selectedNoteIds = state.selectedNoteIds.filter(id => id !== noteId);
+            syncBaseFromActive();
             renderPianoRoll();
             renderVelocity();
             return;
         }
 
         if (state.tool === 'select') {
+            if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                const exists = state.selectedNoteIds.includes(noteId);
+                state.selectedNoteIds = exists
+                    ? state.selectedNoteIds.filter(id => id !== noteId)
+                    : [...state.selectedNoteIds, noteId];
+                renderPianoRoll();
+                renderVelocity();
+                auditionNote(n.midi, n.velocity);
+                return;
+            }
+
+            if (!state.selectedNoteIds.includes(noteId)) {
+                state.selectedNoteIds = [noteId];
+                renderPianoRoll();
+                renderVelocity();
+            }
+
             const rect = notesLayer.getBoundingClientRect();
             const rows = MAX_MIDI - MIN_MIDI + 1;
             const startX = e.clientX;
             const startY = e.clientY;
-            const origStep = n.step;
-            const origMidi = n.midi;
+            const dragTargets = state.melody
+                .filter(m => state.selectedNoteIds.includes(m.id))
+                .map(m => ({ note: m, origStep: m.step, origMidi: m.midi }));
+
             let dragged = false;
             let histSaved = false;
+            let lastAnchorMidi = n.midi;
 
+            const totalBeats = getTotalLoopBeats();
             const onMove = (ev) => {
                 const dx = ev.clientX - startX;
                 const dy = ev.clientY - startY;
@@ -1010,20 +1214,20 @@ function bindDelegatedEditors() {
                 }
                 dragged = true;
 
-                const stepDelta = (dx / rect.width) * 16;
-                const newStep = Math.max(0, Math.min(15.75, Math.round((origStep + stepDelta) / state.snap) * state.snap));
+                const stepDelta = Math.round(((dx / rect.width) * totalBeats) / state.snap) * state.snap;
                 const rowDelta = Math.round((dy / rect.height) * rows);
-                const newMidi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, origMidi - rowDelta));
 
-                if (newMidi !== n.midi) {
-                    n.midi = newMidi;
+                dragTargets.forEach(item => {
+                    item.note.step = Math.max(0, Math.min(totalBeats - 0.25, item.origStep + stepDelta));
+                    item.note.relStep = item.note.step % 4;
+                    item.note.midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, item.origMidi - rowDelta));
+                });
+
+                if (n.midi !== lastAnchorMidi) {
+                    lastAnchorMidi = n.midi;
                     auditionNote(n.midi, n.velocity);
                 }
-                n.step = newStep;
-                n.relStep = newStep % 4;
-                noteBlock.style.left = `${(n.step / 16) * 100}%`;
-                noteBlock.style.top = `${((MAX_MIDI - n.midi) / rows) * 100}%`;
-                if (n.dur >= 0.24) noteBlock.textContent = NOTES[n.midi % 12];
+                renderPianoRoll();
             };
 
             const onUp = () => {
@@ -1033,6 +1237,7 @@ function bindDelegatedEditors() {
                     auditionNote(n.midi, n.velocity);
                 } else {
                     state.melody.sort((a, b) => a.step - b.step);
+                    syncBaseFromActive();
                     renderVelocity();
                 }
             };
@@ -1045,8 +1250,120 @@ function bindDelegatedEditors() {
         auditionNote(n.midi, n.velocity);
     });
 
-    // Delegated Velocity lane dragging with RAF coalescing
+    // Empty grid: Draw in 'draw' tool, or Marquee Selection in 'select' tool
+    const gridEl = el('grid-inner');
+    const marqueeEl = el('selection-marquee');
+
+    gridEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.note-block')) return;
+
+        if (state.tool === 'draw') {
+            const rect = gridEl.getBoundingClientRect();
+            const totalBeats = getTotalLoopBeats();
+            const xPct = (e.clientX - rect.left) / rect.width;
+            const yPct = (e.clientY - rect.top) / rect.height;
+            const rows = MAX_MIDI - MIN_MIDI + 1;
+            const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, MAX_MIDI - Math.floor(yPct * rows)));
+            const rawStep = xPct * totalBeats;
+            const step = Math.max(0, Math.min(totalBeats - 0.25, Math.floor(rawStep / state.snap) * state.snap));
+
+            pushHistory();
+            const noteDur = Math.max(0.5, state.snap);
+            const id = nextUid();
+            state.melody.push({
+                id,
+                step,
+                relStep: step % 4,
+                midi,
+                dur: noteDur,
+                baseDur: noteDur,
+                velocity: 0.82,
+                baseVel: 0.82,
+                offset: 0,
+                jitTime: 0,
+                jitVel: 0,
+                densityTier: 0
+            });
+            state.melody.sort((a, b) => a.step - b.step);
+            state.selectedNoteIds = [id];
+            syncBaseFromActive();
+            renderPianoRoll();
+            renderVelocity();
+            auditionNote(midi, 0.82);
+            return;
+        }
+
+        if (state.tool === 'select') {
+            const rect = gridEl.getBoundingClientRect();
+            const totalBeats = getTotalLoopBeats();
+            const startX = e.clientX - rect.left;
+            const startY = e.clientY - rect.top;
+            let moved = false;
+
+            const onMove = (ev) => {
+                const curX = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+                const curY = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+                if (!moved && Math.hypot(curX - startX, curY - startY) < 6) return;
+                moved = true;
+
+                const left = Math.min(startX, curX);
+                const top = Math.min(startY, curY);
+                const width = Math.abs(curX - startX);
+                const height = Math.abs(curY - startY);
+
+                if (marqueeEl) {
+                    marqueeEl.style.display = 'block';
+                    marqueeEl.style.left = `${left}px`;
+                    marqueeEl.style.top = `${top}px`;
+                    marqueeEl.style.width = `${width}px`;
+                    marqueeEl.style.height = `${height}px`;
+                }
+
+                const minStep = (left / rect.width) * totalBeats;
+                const maxStep = ((left + width) / rect.width) * totalBeats;
+                const rows = MAX_MIDI - MIN_MIDI + 1;
+                const maxMidi = MAX_MIDI - Math.floor((top / rect.height) * rows);
+                const minMidi = MAX_MIDI - Math.floor(((top + height) / rect.height) * rows);
+
+                state.selectedNoteIds = state.melody
+                    .filter(n => n.step + n.dur >= minStep && n.step <= maxStep && n.midi >= minMidi && n.midi <= maxMidi)
+                    .map(n => n.id);
+                renderPianoRoll();
+                renderVelocity();
+            };
+
+            const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                if (marqueeEl) marqueeEl.style.display = 'none';
+                if (!moved) {
+                    state.selectedNoteIds = [];
+                    renderPianoRoll();
+                    renderVelocity();
+                }
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+        }
+    });
+
+    const rollCanvas = el('roll-canvas');
     const vc = el('vel-canvas');
+    let syncingScroll = false;
+    rollCanvas?.addEventListener('scroll', () => {
+        if (syncingScroll || !vc) return;
+        syncingScroll = true;
+        vc.scrollLeft = rollCanvas.scrollLeft;
+        syncingScroll = false;
+    });
+    vc?.addEventListener('scroll', () => {
+        if (syncingScroll || !rollCanvas) return;
+        syncingScroll = true;
+        rollCanvas.scrollLeft = vc.scrollLeft;
+        syncingScroll = false;
+    });
+
     vc.addEventListener('pointerdown', (e) => {
         const wrap = e.target.closest('.vel-bar-wrap');
         if (!wrap) return;
@@ -1080,6 +1397,8 @@ function bindDelegatedEditors() {
                 cancelAnimationFrame(pendingRaf);
                 apply();
             }
+            n.baseVel = n.velocity;
+            syncBaseFromActive();
             if (wrap.hasPointerCapture(ev.pointerId)) {
                 wrap.releasePointerCapture(ev.pointerId);
             }
@@ -1095,20 +1414,19 @@ function bindDelegatedEditors() {
 }
 
 // ================================================================
-// EVENT BINDING & INITIALIZATION
+// EVENT BINDING & GLOBAL SHORTCUTS
 // ================================================================
 function bindEvents() {
     el('win-min-btn').addEventListener('click', () => {
         const shell = el('vst-shell');
         const minimized = shell.classList.toggle('minimized');
-        showToast(minimized ? 'heliot VST3 minimized to rack' : 'heliot VST3 restored');
+        showToast(minimized ? tr('toast_min_on') : tr('toast_min_off'));
     });
     el('win-stop-btn').addEventListener('click', () => {
         stopPlayback();
-        showToast('Audio stopped');
+        showToast(tr('toast_audio_stopped'));
     });
 
-    // Transport
     el('play-btn').addEventListener('click', togglePlay);
     el('stop-btn').addEventListener('click', stopPlayback);
     el('bpm-up-btn').addEventListener('click', () => changeBpm(1));
@@ -1118,40 +1436,28 @@ function bindEvents() {
         e.target.value = state.bpm;
     });
 
-    // Presets, Samples & Settings
     el('preset-select').addEventListener('change', (e) => loadPreset(e.target.value));
     el('save-preset-btn').addEventListener('click', saveCurrentPreset);
     el('load-preset-btn').addEventListener('click', loadSavedPreset);
-    el('samples-btn').addEventListener('click', openSamplesModal);
     el('settings-btn').addEventListener('click', openSettingsModal);
     el('webmidi-status-pill').addEventListener('click', openSettingsModal);
 
-    // Musical Settings
-    el('genre-select').addEventListener('change', (e) => {
-        state.genre = e.target.value;
-        state.progIndex = 0;
-        const g = GENRES[state.genre];
-        state.bpm = g.bpm;
-        state.sound = g.sound;
-        el('bpm-input').value = g.bpm;
-        el('sound-select').value = g.sound;
-        updateSoundIcon();
-        updateMasterTone();
-        regenerateLocal(true);
-        renderAll();
-    });
     el('key-select').addEventListener('change', (e) => {
+        clearPresetOverrides();
         state.key = e.target.value;
         regenerateLocal(true);
         renderAll();
     });
     el('scale-select').addEventListener('change', (e) => {
+        clearPresetOverrides();
         state.scale = e.target.value;
         regenerateLocal(true);
         renderAll();
     });
     el('vibe-select').addEventListener('change', (e) => {
+        clearPresetOverrides();
         state.vibe = e.target.value;
+        updateMasterTone();
         regenerateLocal(true);
         renderAll();
     });
@@ -1161,32 +1467,64 @@ function bindEvents() {
         showToast(`Sound: ${e.target.options[e.target.selectedIndex].text}`);
     });
 
-    // Structure & Generate
     document.querySelectorAll('.struct-btn').forEach(btn => {
-        btn.addEventListener('click', () => setStructure(btn.dataset.struct));
+        btn.addEventListener('click', () => {
+            clearPresetOverrides();
+            setStructure(btn.dataset.struct);
+        });
     });
     el('generate-btn').addEventListener('click', handleGenerateClick);
 
-    // Chord strip
+    el('bars-select')?.addEventListener('change', (e) => {
+        clearPresetOverrides();
+        state.barCount = Math.max(1, parseInt(e.target.value, 10) || 4);
+        regenerateLocal(true);
+        resetPlayheadPosition();
+        renderAll();
+        showToast(`${state.barCount} ${tr('bars_label')}`);
+    });
+    el('prog-cycle-btn')?.addEventListener('click', () => {
+        clearPresetOverrides();
+        const progs = (VIBE_PROFILES[state.vibe] || VIBE_PROFILES.nostalgic).progs4;
+        state.progIndex = (state.progIndex + 1) % progs.length;
+        regenerateLocal(true);
+        renderAll();
+    });
     el('prog-prev-btn').addEventListener('click', () => {
-        const g = GENRES[state.genre] || GENRES.rock;
-        state.progIndex = (state.progIndex - 1 + g.progs.length) % g.progs.length;
+        const track = el('chord-track');
+        if (state.chords.length > 4 && track) {
+            track.scrollLeft = Math.max(0, track.scrollLeft - Math.max(140, track.clientWidth - 24));
+            return;
+        }
+        clearPresetOverrides();
+        const progs = (VIBE_PROFILES[state.vibe] || VIBE_PROFILES.nostalgic).progs4;
+        state.progIndex = (state.progIndex - 1 + progs.length) % progs.length;
         regenerateLocal(true);
         renderAll();
     });
     el('prog-next-btn').addEventListener('click', () => {
-        const g = GENRES[state.genre] || GENRES.rock;
-        state.progIndex = (state.progIndex + 1) % g.progs.length;
+        const track = el('chord-track');
+        if (state.chords.length > 4 && track) {
+            track.scrollLeft = Math.min(track.scrollWidth, track.scrollLeft + Math.max(140, track.clientWidth - 24));
+            return;
+        }
+        clearPresetOverrides();
+        const progs = (VIBE_PROFILES[state.vibe] || VIBE_PROFILES.nostalgic).progs4;
+        state.progIndex = (state.progIndex + 1) % progs.length;
         regenerateLocal(true);
         renderAll();
     });
-    document.querySelectorAll('.chord-card').forEach(card => {
-        const idx = Number(card.dataset.chordIdx);
-        card.addEventListener('click', () => auditionChord(idx));
-        card.addEventListener('dblclick', () => openChordModal(idx));
+    el('chord-track')?.addEventListener('click', (e) => {
+        const card = e.target.closest('.chord-card');
+        if (!card) return;
+        auditionChord(Number(card.dataset.chordIdx));
+    });
+    el('chord-track')?.addEventListener('dblclick', (e) => {
+        const card = e.target.closest('.chord-card');
+        if (!card) return;
+        openChordModal(Number(card.dataset.chordIdx));
     });
 
-    // Editor tabs & tools
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => setTab(btn.dataset.tab));
     });
@@ -1205,41 +1543,59 @@ function bindEvents() {
     el('snap-select').addEventListener('change', (e) => {
         state.snap = parseFloat(e.target.value);
     });
-
-    // Piano roll draw click
-    el('grid-inner').addEventListener('click', (e) => {
-        if (state.tool !== 'draw') return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        const xPct = (e.clientX - rect.left) / rect.width;
-        const yPct = (e.clientY - rect.top) / rect.height;
-        const rows = MAX_MIDI - MIN_MIDI + 1;
-        const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, MAX_MIDI - Math.floor(yPct * rows)));
-        const rawStep = xPct * 16;
-        const step = Math.floor(rawStep / state.snap) * state.snap;
-
-        pushHistory();
-        state.melody.push({
-            id: nextUid(),
-            step,
-            relStep: step % 4,
-            midi,
-            dur: Math.max(0.5, state.snap),
-            velocity: 0.82,
-            offset: 0
-        });
-        state.melody.sort((a, b) => a.step - b.step);
-        renderPianoRoll();
-        renderVelocity();
-        auditionNote(midi, 0.82);
+    el('zoom-out-btn')?.addEventListener('click', () => {
+        state.rollZoom = Math.max(0.15, Number(((state.rollZoom || 1) - 0.25).toFixed(2)));
+        syncRollWidth();
+    });
+    el('zoom-in-btn')?.addEventListener('click', () => {
+        state.rollZoom = Math.min(2.5, Number(((state.rollZoom || 1) + 0.25).toFixed(2)));
+        syncRollWidth();
+    });
+    el('zoom-fit-btn')?.addEventListener('click', () => {
+        const fit = Math.max(0.15, Math.min(1, 4 / getBarCount()));
+        state.rollZoom = Math.abs((state.rollZoom || 1) - fit) < 0.02 ? 1 : Number(fit.toFixed(3));
+        syncRollWidth();
+        const rc = el('roll-canvas');
+        const vc = el('vel-canvas');
+        if (rc) rc.scrollLeft = 0;
+        if (vc) vc.scrollLeft = 0;
     });
 
-    // MIDI Export (.mid file)
     el('midi-export-btn').addEventListener('click', () => {
         downloadMidiFile();
-        showToast(state.halfTime ? 'Multi-track MIDI exported (Half-Time 0.5x)' : 'Multi-track MIDI exported');
+        showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));
     });
 
-    // Chord Modal
+    const dragChip = el('drag-midi-chip');
+    dragChip?.addEventListener('dragstart', (e) => {
+        if (!currentDragMidi) buildDragMidiPayload();
+        if (!currentDragMidi || !e.dataTransfer) return;
+        const { filename, base64, summary } = currentDragMidi;
+        e.dataTransfer.effectAllowed = 'copy';
+        const downloadUrl = `audio/midi:${filename}:data:audio/midi;base64,${base64}`;
+        try {
+            e.dataTransfer.setData('DownloadURL', downloadUrl);
+        } catch {
+            // Ignore browsers that reject DownloadURL type
+        }
+        e.dataTransfer.setData('text/plain', `${filename} — ${summary}`);
+    });
+    dragChip?.addEventListener('click', () => {
+        downloadMidiFile();
+        showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));
+    });
+    dragChip?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            downloadMidiFile();
+            showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));
+        }
+    });
+    el('drag-midi-close-btn')?.addEventListener('click', () => {
+        const bar = el('drag-midi-bar');
+        if (bar) bar.hidden = true;
+    });
+
     el('chord-cancel-btn').addEventListener('click', closeChordModal);
     el('chord-save-btn').addEventListener('click', saveChordModal);
     el('chord-modal').addEventListener('click', (e) => {
@@ -1250,7 +1606,6 @@ function bindEvents() {
         if (e.key === 'Escape') closeChordModal();
     });
 
-    // Chop Modal (Alt+U)
     el('chop-div-row').addEventListener('click', (e) => {
         const chip = e.target.closest('.fx-chip');
         if (!chip) return;
@@ -1273,7 +1628,6 @@ function bindEvents() {
         if (e.target.id === 'chop-modal') closeChopModal();
     });
 
-    // Arp Modal (Alt+A)
     el('arp-mode-row').addEventListener('click', (e) => {
         const chip = e.target.closest('.fx-chip');
         if (!chip) return;
@@ -1302,65 +1656,34 @@ function bindEvents() {
         if (e.target.id === 'arp-modal') closeArpModal();
     });
 
-    // Settings Modal (Web MIDI + Freesound Token)
+    el('lang-select')?.addEventListener('change', (e) => {
+        state.lang = e.target.value === 'es' ? 'es' : 'en';
+        writeStorage(STORAGE_KEYS.LANG, state.lang);
+        applyLanguage();
+    });
     el('midi-in-select').addEventListener('change', (e) => setSelectedMidiInput(e.target.value));
     el('midi-out-select').addEventListener('change', (e) => setSelectedMidiOutput(e.target.value));
     el('midi-refresh-btn').addEventListener('click', () => {
         refreshWebMIDI().then(status => {
             renderWebMidiUI(status);
-            showToast(status.summaryText);
+            showToast(status.inputs.length || status.outputs.length ? status.summaryText : tr('midi_none'));
         });
     });
-    el('fs-key-toggle-btn').addEventListener('click', () => {
-        const inp = el('freesound-key-input');
-        inp.type = inp.type === 'password' ? 'text' : 'password';
-    });
-    el('fs-key-clear-btn').addEventListener('click', () => {
-        el('freesound-key-input').value = '';
-        saveFreesoundToken('');
-        refreshFreesoundBadge();
-        showToast('Freesound token cleared');
-    });
-    el('settings-open-samples-btn').addEventListener('click', () => {
-        closeSettingsModal(true);
-        openSamplesModal();
-    });
-    el('freesound-key-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        closeSettingsModal(true);
-        showToast('Configuración guardada');
+    el('settings-save-btn')?.addEventListener('click', () => {
+        const langSel = el('lang-select');
+        if (langSel) {
+            state.lang = langSel.value === 'es' ? 'es' : 'en';
+            writeStorage(STORAGE_KEYS.LANG, state.lang);
+            applyLanguage();
+        }
+        closeSettingsModal();
+        showToast(tr('toast_settings_saved'));
     });
     el('settings-modal').addEventListener('click', (e) => {
-        if (e.target.id === 'settings-modal') closeSettingsModal(true);
+        if (e.target.id === 'settings-modal') closeSettingsModal();
     });
 
-    // Freesound Samples Modal
-    el('samples-close-btn').addEventListener('click', closeSamplesModal);
-    el('samples-clear-texture-btn').addEventListener('click', () => {
-        clearTextureSample();
-        refreshFreesoundBadge();
-        showToast('Textura removida');
-    });
-    el('samples-modal').addEventListener('click', (e) => {
-        if (e.target.id === 'samples-modal') closeSamplesModal();
-    });
-    el('samples-goto-settings-btn').addEventListener('click', () => {
-        closeSamplesModal();
-        openSettingsModal();
-    });
-    el('samples-search-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        runSampleSearch(el('samples-query-input').value);
-    });
-    el('samples-tags').addEventListener('click', (e) => {
-        const chip = e.target.closest('.chip-btn');
-        if (!chip) return;
-        const q = chip.dataset.query || '';
-        el('samples-query-input').value = q;
-        runSampleSearch(q);
-    });
-
-    // Global keyboard shortcuts
+    // Global Keyboard Shortcuts (Piano Roll + Velocity)
     window.addEventListener('keydown', (e) => {
         const tag = document.activeElement?.tagName;
         const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -1369,37 +1692,151 @@ function bindEvents() {
             if (el('chord-modal').classList.contains('show')) closeChordModal();
             else if (el('chop-modal').classList.contains('show')) closeChopModal();
             else if (el('arp-modal').classList.contains('show')) closeArpModal();
-            else if (el('settings-modal').classList.contains('show')) closeSettingsModal(true);
-            else if (el('samples-modal').classList.contains('show')) closeSamplesModal();
+            else if (el('settings-modal').classList.contains('show')) closeSettingsModal();
+            else if (state.selectedNoteIds.length) {
+                state.selectedNoteIds = [];
+                renderPianoRoll();
+                renderVelocity();
+            } else if (!el('drag-midi-bar')?.hidden) {
+                el('drag-midi-bar').hidden = true;
+            }
             return;
         }
         if (isTyping) return;
 
         const keyLower = e.key.toLowerCase();
+        const modCtrl = e.ctrlKey || e.metaKey;
+
+        // Space: Play / Stop
         if (e.code === 'Space') {
             e.preventDefault();
             togglePlay();
-        } else if (e.altKey && keyLower === 'u') {
+            return;
+        }
+
+        // Undo / Redo / Duplicate / Select All
+        if (modCtrl && !e.altKey) {
+            if (keyLower === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                handleUndo();
+            } else if (keyLower === 'y' || (keyLower === 'z' && e.shiftKey)) {
+                e.preventDefault();
+                handleRedo();
+            } else if (keyLower === 'd') {
+                e.preventDefault();
+                const { notes, duplicatedIds } = duplicateNotes(state.melody, state.selectedNoteIds, state.snap, nextUid, getTotalLoopBeats());
+                if (duplicatedIds.length) {
+                    pushHistory();
+                    state.melody = notes;
+                    state.selectedNoteIds = duplicatedIds;
+                    syncBaseFromActive();
+                    renderPianoRoll();
+                    renderVelocity();
+                    showToast(`Duplicated ${duplicatedIds.length} note(s) (Ctrl+D)`);
+                }
+            } else if (keyLower === 'a') {
+                e.preventDefault();
+                state.selectedNoteIds = state.melody.map(n => n.id);
+                renderPianoRoll();
+                renderVelocity();
+                showToast(`Selected ${state.selectedNoteIds.length} notes`);
+            }
+            return;
+        }
+
+        // Alt shortcuts
+        if (e.altKey && !modCtrl) {
+            if (keyLower === 'u') {
+                e.preventDefault();
+                openChopModal();
+            } else if (keyLower === 'a') {
+                e.preventDefault();
+                openArpModal();
+            } else if (keyLower === 's') {
+                e.preventDefault();
+                handleStrum();
+            } else if (keyLower === 'r') {
+                e.preventDefault();
+                handleRandomize();
+            } else if (keyLower === 'y') {
+                e.preventDefault();
+                handleFlip();
+            } else if (keyLower === 'h') {
+                e.preventDefault();
+                handleHalfTime();
+            } else if (keyLower === 'q') {
+                e.preventDefault();
+                handleQuantize();
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                commitMelodyMutation(nudgeNotesOffset(state.melody, state.selectedNoteIds, -0.025), 'Nudge -offset');
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                commitMelodyMutation(nudgeNotesOffset(state.melody, state.selectedNoteIds, 0.025), 'Nudge +offset');
+            } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (!state.selectedNoteIds.length) {
+                    showToast('Select notes first to scale velocity (Alt+↑/↓)');
+                    return;
+                }
+                const dv = e.key === 'ArrowUp' ? 0.08 : -0.08;
+                commitMelodyMutation(scaleSelectedVelocity(state.melody, state.selectedNoteIds, dv), dv > 0 ? 'Velocity +' : 'Velocity -');
+            }
+            return;
+        }
+
+        // Shift+L: Legato
+        if (e.shiftKey && !e.altKey && !modCtrl && keyLower === 'l') {
             e.preventDefault();
-            openChopModal();
-        } else if (e.altKey && keyLower === 'a') {
+            if (!state.melody.length) return;
+            commitMelodyMutation(legatoNotes(state.melody, state.selectedNoteIds, getTotalLoopBeats()), 'Legato (Shift+L)');
+            return;
+        }
+
+        // Arrow pitch & step navigation (with or without Shift)
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
-            openArpModal();
-        } else if (e.altKey && keyLower === 's') {
+            if (!state.melody.length) return;
+            const semi = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1);
+            commitMelodyMutation(
+                transposeNotes(state.melody, state.selectedNoteIds, semi),
+                `${semi > 0 ? '+' : ''}${semi} st`
+            );
+            return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             e.preventDefault();
-            handleStrum();
-        } else if (e.altKey && keyLower === 'r') {
+            if (!state.melody.length) return;
+            const delta = (e.key === 'ArrowRight' ? 1 : -1) * state.snap;
+            commitMelodyMutation(shiftNotesStep(state.melody, state.selectedNoteIds, delta, getTotalLoopBeats()), 'Moved notes');
+            return;
+        }
+
+        // Delete / Backspace: remove selected notes
+        if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();
-            handleRandomize();
-        } else if (e.altKey && keyLower === 'y') {
-            e.preventDefault();
-            handleFlip();
-        } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && keyLower === 'z') {
-            e.preventDefault();
-            handleUndo();
-        } else if ((e.ctrlKey || e.metaKey) && (keyLower === 'y' || (e.shiftKey && keyLower === 'z'))) {
-            e.preventDefault();
-            handleRedo();
+            if (!state.selectedNoteIds.length) return showToast('No notes selected to delete');
+            const nextMel = deleteSelectedNotes(state.melody, state.selectedNoteIds);
+            state.selectedNoteIds = [];
+            commitMelodyMutation(nextMel, 'Deleted selected notes');
+            return;
+        }
+
+        // Single-key Tools (V/P/E) & Snap (1-5)
+        if (!e.shiftKey && !e.altKey && !modCtrl) {
+            if (keyLower === 'v') {
+                setTool('select');
+                showToast('Tool: Select (V)');
+            } else if (keyLower === 'p') {
+                setTool('draw');
+                showToast('Tool: Pencil (P)');
+            } else if (keyLower === 'e') {
+                setTool('erase');
+                showToast('Tool: Erase (E)');
+            } else if (SNAP_KEYS[e.key]) {
+                const s = SNAP_KEYS[e.key];
+                setSnapValue(s.val, s.label);
+            }
         }
     });
 }
@@ -1418,10 +1855,14 @@ export function initUI() {
 
     const rollCanvas = el('roll-canvas');
     if (rollCanvas) {
-        rollCanvasWidth = rollCanvas.clientWidth || 800;
+        rollViewportWidth = rollCanvas.clientWidth || 800;
+        syncRollWidth();
         if (typeof ResizeObserver !== 'undefined') {
             const ro = new ResizeObserver((entries) => {
-                if (entries[0]) rollCanvasWidth = entries[0].contentRect.width || 800;
+                if (entries[0]) {
+                    rollViewportWidth = entries[0].contentRect.width || 800;
+                    syncRollWidth();
+                }
             });
             ro.observe(rollCanvas);
         }
@@ -1431,6 +1872,9 @@ export function initUI() {
         const opt = el('saved-preset-opt');
         if (opt) opt.hidden = false;
     }
+
+    const savedLang = readStorage(STORAGE_KEYS.LANG);
+    state.lang = savedLang === 'es' ? 'es' : 'en';
 
     buildPianoRollBase();
     bindDelegatedEditors();
@@ -1445,6 +1889,6 @@ export function initUI() {
 
     initKnobs();
     updateSoundIcon();
-    refreshFreesoundBadge();
+    applyLanguage();
     bindEvents();
 }

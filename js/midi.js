@@ -1,7 +1,7 @@
 // Pure Standard MIDI File (Type 1) binary encoder.
 // Zero DOM or browser APIs: portable 1:1 to C++ / JUCE juce::MidiFile.
 
-import { TOTAL_BEATS } from './theory.js';
+import { getTotalBeats } from './theory.js';
 
 function varLen(v) {
     const s = Math.max(0, Math.round(v));
@@ -41,7 +41,8 @@ function trackChunk(events, name) {
 
 export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
     const ppq = 480;
-    const loopTicks = TOTAL_BEATS * ppq;
+    const totalBeats = getTotalBeats(chords, melody);
+    const loopTicks = totalBeats * ppq;
     const mpqn = Math.round(60000000 / Math.max(20, bpm || 128));
     // Format 1, 4 tracks, 480 PPQ
     const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 4, (ppq >>> 8) & 255, ppq & 255];
@@ -52,14 +53,14 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
         { t: 0, d: [0xff, 0x51, 0x03, (mpqn >>> 16) & 255, (mpqn >>> 8) & 255, mpqn & 255] }
     ], 'Tempo');
 
-    // Track 1: Chords (channel 0) — supports Alt+S Strum offsets
+    // Track 1: Chords (channel 0) — supports arbitrary bar counts and Strum offsets
     const chordEv = [];
     (chords || []).forEach((ch, idx) => {
         const st = idx * 4 * ppq;
         const en = st + 4 * ppq - 24;
         (ch.midiNotes || []).forEach((m, i) => {
             const pitch = Math.max(0, Math.min(127, m));
-            const strumTicks = ch.strumOffsets && ch.strumOffsets[i]
+            const strumTicks = ch.strumOffsets && ch.strumOffsets[i] !== undefined
                 ? Math.round(ch.strumOffsets[i] * ppq)
                 : i * 6;
             const noteStart = Math.min(en - 40, st + strumTicks);
@@ -68,11 +69,11 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
         });
     });
 
-    // Track 2: Melody / Chops / SliceX-ready slices (channel 1)
+    // Track 2: Melody / Chops / Arp (channel 1)
     const melEv = [];
     (melody || []).forEach(n => {
         const effStep = halfTime ? n.step * 2 : n.step;
-        if (effStep >= TOTAL_BEATS) return;
+        if (effStep >= totalBeats) return;
 
         const effDur = halfTime ? n.dur * 2 : n.dur;
         const effMidi = halfTime ? Math.max(48, n.midi - 12) : n.midi;
@@ -87,7 +88,7 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
         melEv.push({ t: en, d: [0x81, effMidi, 0] });
     });
 
-    // Track 3: Bass (channel 2) — supports evolving bassHits (e.g. Reggaeton)
+    // Track 3: Bass (channel 2) — supports dynamic bar counts & bassHits
     const bassEv = [];
     (chords || []).forEach((ch, idx) => {
         const barStart = idx * 4 * ppq;
@@ -115,7 +116,12 @@ export function buildMidiBytes({ bpm, chords, melody, halfTime = false }) {
     ]);
 }
 
-export function getMidiFilename({ genre, key, scale, halfTime = false }) {
+export function getMidiFilename({ genre, vibe, key = 'C', scale = 'minor', chordsCount = 4, halfTime = false } = {}) {
+    const rawTag = (vibe || genre || 'motif').toString().trim();
+    const safeTag = rawTag.replace(/[^a-z0-9_-]/gi, '') || 'motif';
+    const safeKey = (key || 'C').toString().trim() || 'C';
+    const safeScale = (scale || 'minor').toString().trim() || 'minor';
+    const barsPart = chordsCount > 4 ? `_${chordsCount}bars` : '';
     const htSuffix = halfTime ? '_halftime' : '';
-    return `heliot_MOTIFLAB_${genre}_${key}_${scale}${htSuffix}.mid`;
+    return `heliot_MOTIFLAB_${safeTag}_${safeKey}_${safeScale}${barsPart}${htSuffix}.mid`;
 }

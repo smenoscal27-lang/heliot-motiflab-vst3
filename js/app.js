@@ -6,9 +6,11 @@ import { initUI, renderAll } from './ui.js';
 function bootstrap() {
     installAudioUnlock();
     initUI();
-    const { chords, melody } = generateCompositionData(state, nextUid);
+    const { chords, melody, baseChords, baseMelody } = generateCompositionData(state, nextUid);
     state.chords = chords;
     state.melody = melody;
+    state.baseChords = baseChords;
+    state.baseMelody = baseMelody;
     renderAll();
 }
 
