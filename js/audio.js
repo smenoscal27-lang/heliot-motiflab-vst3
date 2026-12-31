@@ -375,9 +375,10 @@ function scheduleSubStep(subIdx, t) {
             if (effStep < stepStart - 0.0001 || effStep >= stepEnd - 0.0001) continue;
 
             const isStraight16Off = Math.abs((effStep * 4) % 2 - 1) < 0.01 && Math.abs(effStep % 0.5 - 0.25) < 0.01;
-            const swOff = isStraight16Off ? swing * beatDur * 0.06 : 0;
+            const swOff = isStraight16Off ? swing * beatDur * 0.04 : 0;
             const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
-            const humanOffset = (n.offset || 0) * beatDur;
+            const clampedHuman = Math.max(-0.018, Math.min(0.018, n.offset || 0));
+            const humanOffset = clampedHuman * beatDur;
             const at = Math.max(audioCtx.currentTime, t + swOff + fracOffset + humanOffset);
             const effMidi = ht ? (n.midi >= 60 ? n.midi - 12 : n.midi) : n.midi;
             const effDur = ht
@@ -395,7 +396,8 @@ function scheduleSubStep(subIdx, t) {
             if (effStep < stepStart - 0.0001 || effStep >= stepEnd - 0.0001) continue;
 
             const fracOffset = Math.max(0, effStep - stepStart) * beatDur;
-            const humanOffset = (ln.offset || 0) * beatDur;
+            const clampedHuman = Math.max(-0.018, Math.min(0.018, ln.offset || 0));
+            const humanOffset = clampedHuman * beatDur;
             const at = Math.max(audioCtx.currentTime, t + fracOffset + humanOffset);
             const effMidi = ht ? (ln.midi >= 48 ? ln.midi - 12 : ln.midi) : ln.midi;
             const effDur = ht

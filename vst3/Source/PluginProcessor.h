@@ -1,6 +1,6 @@
 #pragma once
 
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <JuceHeader.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -44,6 +44,9 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
+    const juce::AudioProcessorValueTreeState& getAPVTS() const noexcept { return apvts_; }
+
     // Thread-safe (message thread -> audio thread) lock-free MIDI queue
     bool pushMidiEvent (std::uint8_t channel, std::uint8_t note, std::uint8_t velocity, bool isNoteOn) noexcept;
 
@@ -53,7 +56,11 @@ public:
     double getHostPpq() const noexcept { return hostPpq_.load (std::memory_order_relaxed); }
 
 private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
     static constexpr int kMidiQueueCapacity = 512;
+
+    juce::AudioProcessorValueTreeState apvts_;
 
     juce::AbstractFifo midiFifo_ { kMidiQueueCapacity };
     std::array<QueuedMidiEvent, kMidiQueueCapacity> midiQueue_ {};

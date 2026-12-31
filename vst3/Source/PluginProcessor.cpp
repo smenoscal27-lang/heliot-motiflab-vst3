@@ -3,8 +3,35 @@
 
 HeliotMotiflabProcessor::HeliotMotiflabProcessor()
     : AudioProcessor (BusesProperties()
-        .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts_ (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout HeliotMotiflabProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "tone", 1 }, "Tone",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 68.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "humanize", 1 }, "Humanize",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 35.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "density", 1 }, "Density",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 60.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "space", 1 }, "Space",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 45.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "halfTime", 1 }, "Half-Time", false));
+
+    return { params.begin(), params.end() };
 }
 
 void HeliotMotiflabProcessor::prepareToPlay (double /*sampleRate*/, int /*samplesPerBlock*/)
@@ -92,19 +119,21 @@ juce::AudioProcessorEditor* HeliotMotiflabProcessor::createEditor()
 
 void HeliotMotiflabProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    // Minimal placeholder state (WebView persists user UI prefs locally)
-    juce::MemoryOutputStream stream (destData, true);
-    stream.writeDouble (hostBpm_.load (std::memory_order_relaxed));
+    const auto state = apvts_.copyState();
+    if (const auto xml = state.createXml())
+        copyXmlToBinary (*xml, destData);
 }
 
 void HeliotMotiflabProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (data == nullptr || sizeInBytes < static_cast<int> (sizeof (double)))
+    if (data == nullptr || sizeInBytes <= 0)
         return;
-    juce::MemoryInputStream stream (data, static_cast<std::size_t> (sizeInBytes), false);
-    const double savedBpm = stream.readDouble();
-    if (savedBpm >= 40.0 && savedBpm <= 240.0)
-        hostBpm_.store (savedBpm, std::memory_order_relaxed);
+
+    if (const auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
+        if (xml->hasTagName (apvts_.state.getType()))
+            apvts_.replaceState (juce::ValueTree::fromXml (*xml));
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

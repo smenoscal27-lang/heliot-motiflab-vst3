@@ -90,7 +90,7 @@ export const VIBE_PROFILES = {
         register: [58, 72],
         velBase: 0.78,
         gateFactor: 0.90,
-        use7ths: true,
+        use7ths: false,
         use9ths: false,
         progs4: [
             CIRCULAR_PROGRESSIONS.epic_reggaeton, // i - VI - III - VII
@@ -133,7 +133,7 @@ export const VIBE_PROFILES = {
         velBase: 0.82,
         gateFactor: 0.76,
         use7ths: false,
-        use9ths: true,
+        use9ths: false,
         progs4: [
             CIRCULAR_PROGRESSIONS.epic_reggaeton,
             CIRCULAR_PROGRESSIONS.hypnotic_loop,
@@ -153,8 +153,8 @@ export const VIBE_PROFILES = {
         register: [60, 76],
         velBase: 0.70,
         gateFactor: 0.96,
-        use7ths: true,
-        use9ths: true,
+        use7ths: false,
+        use9ths: false,
         progs4: [
             [1, 4, 0, 5],
             [3, 4, 2, 5],
@@ -554,14 +554,61 @@ export function buildChord(degreeSpec, key, scale, vibeOrLegacy = 'nostalgic', v
 }
 
 export function parseChordString(str, voicing = null, key = null, scale = null) {
-    const clean = str.trim();
-    const m = clean.match(/^([A-Ga-g][#b]?)(7sus4|maj9|maj7|m9|m7|m6|min|dim|aug|sus4|sus2|add9|add2|13|9|7|6|5|m)?$/i);
+    const cleanRaw = String(str || '').trim();
+    if (!cleanRaw) return null;
+
+    // Support both English letters (C, D, E, F, G, A, B) and Spanish solfège (Do, Re, Mi, Fa, Sol, La, Si)
+    const SOLFEGE_MAP = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
+    let normalized = cleanRaw;
+    const solMatch = cleanRaw.match(/^(sol|do|re|mi|fa|la|si)([#b]?)(.*)$/i);
+    if (solMatch) {
+        normalized = SOLFEGE_MAP[solMatch[1].toLowerCase()] + (solMatch[2] || '') + (solMatch[3] || '');
+    }
+
+    const m = normalized.match(/^([A-Ga-g][#b]?)(7sus4|maj9|maj7|m9|m7|m6|min|dim|aug|sus4|sus2|add9|add2|13|9|7|6|5|m)?$/i);
     if (!m) return null;
     let root = m[1][0].toUpperCase() + (m[1][1] || '');
     if (FLAT_MAP[root]) root = FLAT_MAP[root];
     const rIdx = NOTES.indexOf(root);
     if (rIdx === -1) return null;
-    const q = (m[2] || '').toLowerCase();
+
+    let q = (m[2] || '').toLowerCase();
+    const hadExplicitQuality = Boolean(m[2]);
+    let autoRoman = 'USR';
+
+    // When key & scale are supplied, compute scale degree and auto-detect diatonic triad quality if omitted
+    if (key && scale) {
+        const keyPc = NOTES.indexOf(FLAT_MAP[key] || key);
+        const ivs = SCALES[scale] || SCALES.minor;
+        if (keyPc !== -1 && ivs.length >= 5) {
+            const relPc = ((rIdx - keyPc) % 12 + 12) % 12;
+            const deg = ivs.indexOf(relPc);
+            if (deg !== -1) {
+                const len = ivs.length;
+                const thirdInterval = ((ivs[(deg + 2) % len] + (deg + 2 >= len ? 12 : 0)) - ivs[deg] + 12) % 12;
+                const fifthInterval = ((ivs[(deg + 4) % len] + (deg + 4 >= len ? 12 : 0)) - ivs[deg] + 12) % 12;
+                const isDiatonicMinor = thirdInterval === 3 && fifthInterval !== 6;
+                const isDiatonicDim = thirdInterval === 3 && fifthInterval === 6;
+
+                if (!hadExplicitQuality) {
+                    if (isDiatonicDim) q = 'dim';
+                    else if (isDiatonicMinor) q = 'm';
+                    else q = '';
+                }
+
+                const isMinFinal = q === 'm' || q === 'min' || q === 'm7' || q === 'm9' || q === 'm6' || q === 'dim';
+                const baseRoman = isMinFinal ? ROMANS_MIN[deg % 7] : ROMANS_MAJ[deg % 7];
+                const degSuffix = q === 'dim' ? '°'
+                    : q === 'aug' ? '+'
+                    : (q === '7' || q === 'm7' || q === 'maj7' || q === 'm9' || q === 'maj9' || q === '9' || q === '13' || q === '7sus4')
+                        ? (q.startsWith('maj') ? q : q.replace(/^m/, ''))
+                        : (q === 'sus4' || q === 'sus2' || q === '6' || q === 'm6')
+                            ? q.replace(/^m/, '')
+                            : '';
+                autoRoman = `${baseRoman}${degSuffix}`;
+            }
+        }
+    }
 
     const n1 = 48 + rIdx;
     let rawNotes;
@@ -583,10 +630,14 @@ export function parseChordString(str, voicing = null, key = null, scale = null) 
         if (q === '13') rawNotes.push(n1 + 21);
     }
 
+    const finalLabel = hadExplicitQuality
+        ? `${root}${m[2]}`
+        : `${root}${q}`;
+
     const midiNotes = applyVoicing(rawNotes, voicing, key, scale).map(n => clamp(n, MIN_MIDI, MAX_MIDI));
     return {
-        label: clean,
-        roman: 'USR',
+        label: finalLabel,
+        roman: autoRoman,
         rootMidi: n1 - 12,
         midiNotes,
         strumOffsets: midiNotes.map(() => 0)
@@ -1334,7 +1385,13 @@ export function generateCompositionData(params, createId = defaultIdGen) {
     const vibeOrLegacy = params.vibe || 'nostalgic';
     let baseChords;
 
-    if (Array.isArray(params.customChords) && params.customChords.length >= 1) {
+    if (Array.isArray(params.lockedChords) && params.lockedChords.length >= 1) {
+        baseChords = params.lockedChords.map(c => ({
+            ...c,
+            midiNotes: [...(c.midiNotes || [])],
+            strumOffsets: [...(c.strumOffsets || (c.midiNotes || []).map(() => 0))]
+        }));
+    } else if (Array.isArray(params.customChords) && params.customChords.length >= 1) {
         baseChords = params.customChords.map((sym, idx) =>
             parseChordString(sym, params.voicing || null, params.key, params.scale) || buildChord(idx, params.key, params.scale, vibeOrLegacy, params.voicing || null)
         );

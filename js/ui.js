@@ -266,13 +266,25 @@ export function showToast(msg) {
 
 function clearPresetOverrides() {
     state.customChords = null;
+    state.chordsLocked = false;
     state.voicing = null;
     state.contour = null;
 }
 
 function regenerateLocal(saveHist = true) {
     if (saveHist && state.melody.length) pushHistory();
-    const { chords, melody, baseChords, baseMelody } = generateCompositionData(state, nextUid);
+    const keepUserChords = Boolean(state.chordsLocked && state.chords?.length);
+    const genParams = keepUserChords
+        ? {
+            ...state,
+            lockedChords: (state.baseChords?.length === state.chords.length ? state.baseChords : state.chords).map(c => ({
+                ...c,
+                midiNotes: [...(c.midiNotes || [])],
+                strumOffsets: [...(c.strumOffsets || (c.midiNotes || []).map(() => 0))]
+            }))
+        }
+        : state;
+    const { chords, melody, baseChords, baseMelody } = generateCompositionData(genParams, nextUid);
     state.chords = chords;
     state.melody = melody;
     state.baseChords = baseChords;
@@ -359,16 +371,24 @@ function downloadMidiFile() {
         harmonyNotes: state.derivedHarmony || [],
         halfTime: state.halfTime
     });
-    const url = URL.createObjectURL(new Blob([data], { type: 'audio/midi' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = getMidiFilename({
+    const filename = getMidiFilename({
         vibe: state.vibe,
         key: state.key,
         scale: state.scale,
         chordsCount: getBarCount(),
         halfTime: state.halfTime
     });
+
+    // Inside JUCE WebView2 VST3, use native Save dialog instead of <a download> blob navigation
+    if (window.heliotNative?.isVST3 && typeof window.heliotNative.saveMidiBase64 === 'function') {
+        window.heliotNative.saveMidiBase64(uint8ToBase64(data), filename);
+        return;
+    }
+
+    const url = URL.createObjectURL(new Blob([data], { type: 'audio/midi' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -1090,18 +1110,21 @@ function closeChordModal() {
 function saveChordModal() {
     if (editingChordIndex === null) return;
     const val = el('chord-modal-input').value;
-    const parsed = parseChordString(val);
+    const parsed = parseChordString(val, state.voicing || null, state.key, state.scale);
     if (!parsed) {
         showToast(tr('toast_invalid_chord'));
         return;
     }
     pushHistory();
     state.chords[editingChordIndex] = parsed;
+    state.chordsLocked = true;
+    state.customChords = state.chords.map(c => c.label);
     syncBaseFromActive();
     const idx = editingChordIndex;
     closeChordModal();
     renderAll();
     auditionChord(idx);
+    showToast(`${parsed.label} (${parsed.roman}) • Locked`);
 }
 
 function syncChopModalUI() {
@@ -1710,10 +1733,25 @@ function bindEvents() {
     el('stop-btn').addEventListener('click', stopPlayback);
     el('bpm-up-btn').addEventListener('click', () => changeBpm(1));
     el('bpm-down-btn').addEventListener('click', () => changeBpm(-1));
+    const handleBpmInput = (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        if (!Number.isNaN(parsed)) {
+            state.bpm = Math.max(60, Math.min(180, parsed));
+        }
+    };
+    el('bpm-input').addEventListener('input', handleBpmInput);
     el('bpm-input').addEventListener('change', (e) => {
         state.bpm = Math.max(60, Math.min(180, parseInt(e.target.value, 10) || 128));
         e.target.value = state.bpm;
     });
+    window.heliotSyncHostBpm = (bpm) => {
+        const rounded = Math.round(Math.max(60, Math.min(180, Number(bpm) || state.bpm)));
+        if (state.bpm !== rounded) {
+            state.bpm = rounded;
+            const bpmEl = el('bpm-input');
+            if (bpmEl && document.activeElement !== bpmEl) bpmEl.value = String(rounded);
+        }
+    };
 
     el('preset-select').addEventListener('change', (e) => loadPreset(e.target.value));
     el('save-preset-btn').addEventListener('click', saveCurrentPreset);
@@ -1861,16 +1899,19 @@ function bindEvents() {
         if (vc) vc.scrollLeft = 0;
     });
 
-    el('midi-export-btn').addEventListener('click', () => {
-        downloadMidiFile();
-        showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));
-    });
+    const startMidiDrag = (e) => {
+        const payload = buildDragMidiPayload();
+        if (!payload) return;
+        const { filename, base64, summary } = payload;
 
-    const dragChip = el('drag-midi-chip');
-    dragChip?.addEventListener('dragstart', (e) => {
-        if (!currentDragMidi) buildDragMidiPayload();
-        if (!currentDragMidi || !e.dataTransfer) return;
-        const { filename, base64, summary } = currentDragMidi;
+        // Inside JUCE WebView2 VST3, invoke native OS file drag-out directly for FL Studio / REAPER
+        if (window.heliotNative?.isVST3 && typeof window.heliotNative.dragMidiBase64 === 'function') {
+            e.preventDefault();
+            window.heliotNative.dragMidiBase64(base64, filename);
+            return;
+        }
+
+        if (!e.dataTransfer) return;
         e.dataTransfer.effectAllowed = 'copy';
         const downloadUrl = `audio/midi:${filename}:data:audio/midi;base64,${base64}`;
         try {
@@ -1879,7 +1920,17 @@ function bindEvents() {
             // Ignore browsers that reject DownloadURL type
         }
         e.dataTransfer.setData('text/plain', `${filename} — ${summary}`);
+    };
+
+    const midiExportBtn = el('midi-export-btn');
+    midiExportBtn.addEventListener('click', () => {
+        downloadMidiFile();
+        showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));
     });
+    midiExportBtn.addEventListener('dragstart', startMidiDrag);
+
+    const dragChip = el('drag-midi-chip');
+    dragChip?.addEventListener('dragstart', startMidiDrag);
     dragChip?.addEventListener('click', () => {
         downloadMidiFile();
         showToast(state.halfTime ? tr('toast_midi_exported_ht') : tr('toast_midi_exported'));

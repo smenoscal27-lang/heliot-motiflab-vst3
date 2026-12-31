@@ -61,6 +61,7 @@ export const state = {
     melody: [],
     baseChords: [],
     baseMelody: [],
+    chordsLocked: false,
     selectedNoteIds: [],
     keybinds: { ...DEFAULT_KEYBINDS },
     uiPrefs: {
@@ -86,6 +87,8 @@ function cloneSnapshot() {
         melody: state.melody,
         baseChords: state.baseChords,
         baseMelody: state.baseMelody,
+        chordsLocked: Boolean(state.chordsLocked),
+        customChords: state.customChords ? [...state.customChords] : null,
         selectedNoteIds: state.selectedNoteIds
     });
 }
@@ -105,6 +108,8 @@ export function undo() {
     state.baseChords = prev.baseChords || prev.chords;
     state.baseMelody = prev.baseMelody || prev.melody;
     state.barCount = prev.barCount || (prev.chords?.length || 4);
+    state.chordsLocked = Boolean(prev.chordsLocked);
+    state.customChords = prev.customChords ?? null;
     state.selectedNoteIds = prev.selectedNoteIds || [];
     return true;
 }
@@ -118,6 +123,8 @@ export function redo() {
     state.baseChords = next.baseChords || next.chords;
     state.baseMelody = next.baseMelody || next.melody;
     state.barCount = next.barCount || (next.chords?.length || 4);
+    state.chordsLocked = Boolean(next.chordsLocked);
+    state.customChords = next.customChords ?? null;
     state.selectedNoteIds = next.selectedNoteIds || [];
     return true;
 }

@@ -1,3 +1,4 @@
+#include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "BinaryData.h"
 
@@ -17,55 +18,81 @@ juce::String getMimeTypeForPath (const juce::String& path)
     return "application/octet-stream";
 }
 
-const char* findBinaryResource (const juce::String& cleanPath, int& dataSize)
+juce::String normalizeResourcePath (const juce::String& rawPath)
 {
-    struct Entry { const char* url; const char* symbol; };
-    static constexpr Entry kTable[] = {
-        { "/index.html",                    "index_html" },
-        { "/css/styles.css",                "styles_css" },
-        { "/js/app.js",                     "app_js" },
-        { "/js/audio.js",                   "audio_js" },
-        { "/js/i18n.js",                    "i18n_js" },
-        { "/js/idea_fuel.js",               "idea_fuel_js" },
-        { "/js/midi.js",                    "midi_js" },
-        { "/js/state.js",                   "state_js" },
-        { "/js/theory.js",                  "theory_js" },
-        { "/js/ui.js",                      "ui_js" },
-        { "/js/webmidi.js",                 "webmidi_js" },
-        { "/assets/heliot_skin_bg.jpg",     "heliot_skin_bg_jpg" },
-        { "/assets/heliot_intro_muted.mp4", "heliot_intro_muted_mp4" }
-    };
+    auto clean = rawPath.upToFirstOccurrenceOf ("?", false, false)
+                        .upToFirstOccurrenceOf ("#", false, false);
+    clean = clean.replaceCharacter ('\\', '/');
+    if (clean.isEmpty() || clean == "/")
+        return "/index.html";
 
-    for (const auto& entry : kTable)
+    juce::StringArray parts;
+    for (const auto& token : juce::StringArray::fromTokens (clean, "/", ""))
     {
-        if (cleanPath == entry.url)
-            return BinaryData::getNamedResource (entry.symbol, dataSize);
+        if (token.isEmpty() || token == ".")
+            continue;
+        if (token == "..")
+        {
+            if (parts.size() > 0)
+                parts.remove (parts.size() - 1);
+            continue;
+        }
+        parts.add (token);
     }
 
-    dataSize = 0;
-    return nullptr;
+    if (parts.isEmpty())
+        return "/index.html";
+    return "/" + parts.joinIntoString ("/");
 }
 
-std::vector<std::byte> toByteVector (const char* data, int size)
+std::optional<juce::WebBrowserComponent::Resource> findBinaryResourceByFilename (const juce::String& targetFilename,
+                                                                                 const juce::String& mimeType)
 {
-    std::vector<std::byte> out (static_cast<std::size_t> (size));
-    std::memcpy (out.data(), data, static_cast<std::size_t> (size));
-    return out;
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+    {
+        const juce::String origName (BinaryData::originalFilenames[i]);
+        if (origName.equalsIgnoreCase (targetFilename)
+            || origName.endsWithIgnoreCase ("/" + targetFilename)
+            || origName.endsWithIgnoreCase ("\\" + targetFilename))
+        {
+            int dataSize = 0;
+            const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], dataSize);
+            if (data != nullptr && dataSize > 0)
+            {
+                juce::WebBrowserComponent::Resource res;
+                res.data.resize (static_cast<std::size_t> (dataSize));
+                std::memcpy (res.data.data(), data, static_cast<std::size_t> (dataSize));
+                res.mimeType = mimeType.toStdString();
+                return res;
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 const char* kBridgeBootstrapJs = R"JS(
 (() => {
     if (!window.__JUCE__ || !window.__JUCE__.backend) return;
+
     const callNative = (name, ...args) => {
         try {
             return window.__JUCE__.backend.invoke(name, args);
-        } catch (e) {
+        } catch (_err) {
             return Promise.resolve(null);
         }
     };
 
     window.heliotNative = {
         isVST3: true,
+        beginGesture (paramId) {
+            return callNative('beginGesture', String(paramId));
+        },
+        setParam (paramId, plainValue, singleShot = false) {
+            return callNative('setParam', String(paramId), Number(plainValue), Boolean(singleShot));
+        },
+        endGesture (paramId) {
+            return callNative('endGesture', String(paramId));
+        },
         sendMidiNote (note, velocity = 100, isNoteOn = true, channel = 1) {
             return callNative('sendMidiNote', Number(note), Number(velocity), Boolean(isNoteOn), Number(channel));
         },
@@ -77,30 +104,21 @@ const char* kBridgeBootstrapJs = R"JS(
         },
         getHostTransport () {
             return callNative('getHostTransport');
+        },
+        requestInitialState () {
+            return callNative('requestInitialState');
         }
     };
 
-    // Intercept drag-out chip from Alt+Q to trigger real OS drag-and-drop into FL Studio
-    document.addEventListener('dragstart', (ev) => {
-        const chip = ev.target?.closest?.('#drag-midi-chip');
-        if (!chip) return;
-        const dl = ev.dataTransfer?.getData?.('DownloadURL') || '';
-        const match = /^audio\/midi:([^:]+):data:audio\/midi;base64,(.+)$/.exec(dl);
-        if (match) {
-            ev.preventDefault();
-            window.heliotNative.dragMidiBase64(match[2], match[1]);
-        }
-    }, true);
-
-    // Sync host BPM/transport notifications emitted from C++ AudioProcessor
+    // Sync host BPM/transport notifications emitted from C++ AudioProcessor without regenerating melody
     window.__JUCE__.backend.addEventListener?.('hostTransport', (payload) => {
         if (!payload || typeof payload.bpm !== 'number') return;
-        const bpmEl = document.getElementById('bpm-input');
-        if (bpmEl && document.activeElement !== bpmEl) {
-            const rounded = Math.round(Math.max(60, Math.min(180, payload.bpm)));
-            if (Number(bpmEl.value) !== rounded) {
-                bpmEl.value = String(rounded);
-                bpmEl.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof window.heliotSyncHostBpm === 'function') {
+            window.heliotSyncHostBpm(payload.bpm);
+        } else {
+            const bpmEl = document.getElementById('bpm-input');
+            if (bpmEl && document.activeElement !== bpmEl) {
+                bpmEl.value = String(Math.round(Math.max(60, Math.min(180, payload.bpm))));
             }
         }
     });
@@ -111,19 +129,95 @@ const char* kBridgeBootstrapJs = R"JS(
 HeliotMotiflabEditor::HeliotMotiflabEditor (HeliotMotiflabProcessor& p)
     : AudioProcessorEditor (&p), processorRef_ (p)
 {
+    // 16:9 matching assets/heliot_skin_bg.jpg (1672x941)
+    constrainer_.setFixedAspectRatio (16.0 / 9.0);
+    constrainer_.setSizeLimits (800, 450, 1920, 1080);
+    setConstrainer (&constrainer_);
+    setResizable (true, true);
+    setSize (1180, 664);
+
+    // Defer WebView2 creation asynchronously so createEditor() never blocks REAPER or FL Studio UI thread
+    juce::Component::SafePointer<HeliotMotiflabEditor> safeThis (this);
+    juce::MessageManager::callAsync ([safeThis]
+    {
+        if (safeThis != nullptr)
+            safeThis->initialiseWebViewAsync();
+    });
+}
+
+HeliotMotiflabEditor::~HeliotMotiflabEditor()
+{
+    stopTimer();
+
+    for (const auto& id : activeGestures_)
+    {
+        if (auto* param = processorRef_.getAPVTS().getParameter (id))
+            param->endChangeGesture();
+    }
+    activeGestures_.clear();
+
+    webView_.reset();
+}
+
+juce::File HeliotMotiflabEditor::getWritableWebViewUserDataFolder() const
+{
+    // Always store WebView2 profile under writable user LocalAppData (never inside Program Files)
+    const auto localAppData = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", "");
+    juce::File baseDir = localAppData.isNotEmpty()
+        ? juce::File (localAppData)
+        : juce::File::getSpecialLocation (juce::File::tempDirectory);
+
+    auto profileDir = baseDir.getChildFile ("HeliotMotiflab").getChildFile ("WebView2");
+    if (! profileDir.exists())
+        profileDir.createDirectory();
+
+    return profileDir;
+}
+
+void HeliotMotiflabEditor::initialiseWebViewAsync()
+{
+    if (webViewInitialized_)
+        return;
+    webViewInitialized_ = true;
+
+    const auto userDataDir = getWritableWebViewUserDataFolder();
+
     auto options = juce::WebBrowserComponent::Options {}
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withNativeIntegrationEnabled()
         .withUserScript (kBridgeBootstrapJs)
         .withWinWebView2Options (
             juce::WebBrowserComponent::Options::WinWebView2 {}
-                .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                        .getChildFile ("HeliotMotiflabWebView2"))
+                .withUserDataFolder (userDataDir)
                 .withBackgroundColour (juce::Colour (0xffefeadd)))
         .withResourceProvider ([this] (const juce::String& url)
         {
             return serveResource (url);
         }, juce::URL { juce::WebBrowserComponent::getResourceProviderRoot() }.getOrigin())
+        .withNativeFunction ("beginGesture", [this] (const juce::Array<juce::var>& args,
+                                                     juce::WebBrowserComponent::NativeFunctionCompletion complete)
+        {
+            if (args.size() >= 1)
+                beginParameterGesture (args[0].toString());
+            complete (true);
+        })
+        .withNativeFunction ("setParam", [this] (const juce::Array<juce::var>& args,
+                                                 juce::WebBrowserComponent::NativeFunctionCompletion complete)
+        {
+            if (args.size() >= 2)
+            {
+                const bool singleShot = (args.size() >= 3) ? static_cast<bool> (args[2]) : false;
+                setParameterFromUI (args[0].toString(), static_cast<float> (args[1]), singleShot);
+            }
+            complete (true);
+        })
+        .withNativeFunction ("endGesture", [this] (const juce::Array<juce::var>& args,
+                                                   juce::WebBrowserComponent::NativeFunctionCompletion complete)
+        {
+            if (args.size() >= 1)
+                endParameterGesture (args[0].toString());
+            complete (true);
+        })
         .withNativeFunction ("sendMidiNote", [this] (const juce::Array<juce::var>& args,
                                                      juce::WebBrowserComponent::NativeFunctionCompletion complete)
         {
@@ -147,9 +241,11 @@ HeliotMotiflabEditor::HeliotMotiflabEditor (HeliotMotiflabProcessor& p)
             const auto file   = writeTempMidiFile (base64, fname);
             if (file.existsAsFile())
             {
-                juce::MessageManager::callAsync ([this, path = file.getFullPathName()]
+                juce::Component::SafePointer<HeliotMotiflabEditor> safeThis (this);
+                juce::MessageManager::callAsync ([safeThis, path = file.getFullPathName()]
                 {
-                    performExternalDragDropOfFiles (juce::StringArray { path }, false);
+                    if (safeThis != nullptr)
+                        safeThis->performExternalDragDropOfFiles (juce::StringArray { path }, false);
                 });
                 complete (file.getFullPathName());
                 return;
@@ -185,29 +281,25 @@ HeliotMotiflabEditor::HeliotMotiflabEditor (HeliotMotiflabProcessor& p)
         .withNativeFunction ("getHostTransport", [this] (const juce::Array<juce::var>&,
                                                          juce::WebBrowserComponent::NativeFunctionCompletion complete)
         {
-            auto obj = std::make_unique<juce::DynamicObject>();
+            auto* obj = new juce::DynamicObject();
             obj->setProperty ("bpm", processorRef_.getHostBpm());
             obj->setProperty ("playing", processorRef_.isHostPlaying());
             obj->setProperty ("ppq", processorRef_.getHostPpq());
-            complete (juce::var (obj.release()));
+            complete (juce::var (obj));
+        })
+        .withNativeFunction ("requestInitialState", [this] (const juce::Array<juce::var>&,
+                                                            juce::WebBrowserComponent::NativeFunctionCompletion complete)
+        {
+            complete (buildStatePayload());
         });
 
     webView_ = std::make_unique<juce::WebBrowserComponent> (options);
     addAndMakeVisible (*webView_);
+    webView_->setBounds (getLocalBounds());
     webView_->goToURL (juce::WebBrowserComponent::getResourceProviderRoot() + "index.html");
 
-    // 16:9 matching assets/heliot_skin_bg.jpg (1672x941)
-    setResizable (true, true);
-    setResizeLimits (800, 450, 1920, 1080);
-    setSize (1180, 664);
-
-    startTimerHz (20);
-}
-
-HeliotMotiflabEditor::~HeliotMotiflabEditor()
-{
-    stopTimer();
-    webView_.reset();
+    if (isVisible())
+        startTimerHz (20);
 }
 
 void HeliotMotiflabEditor::paint (juce::Graphics& g)
@@ -217,21 +309,91 @@ void HeliotMotiflabEditor::paint (juce::Graphics& g)
 
 void HeliotMotiflabEditor::resized()
 {
-    if (webView_)
+    if (webView_ != nullptr)
         webView_->setBounds (getLocalBounds());
 }
 
 void HeliotMotiflabEditor::visibilityChanged()
 {
-    if (isVisible())
+    if (isVisible() && webView_ != nullptr)
         startTimerHz (20);
     else
         stopTimer();
 }
 
+void HeliotMotiflabEditor::beginParameterGesture (const juce::String& paramId)
+{
+    if (auto* param = processorRef_.getAPVTS().getParameter (paramId))
+    {
+        if (activeGestures_.find (paramId) == activeGestures_.end())
+        {
+            param->beginChangeGesture();
+            activeGestures_.insert (paramId);
+        }
+        lastUiSetMs_[paramId] = juce::Time::getMillisecondCounter();
+    }
+}
+
+void HeliotMotiflabEditor::setParameterFromUI (const juce::String& paramId, float plainValue, bool singleShot)
+{
+    if (auto* param = processorRef_.getAPVTS().getParameter (paramId))
+    {
+        const float norm = param->convertTo0to1 (plainValue);
+        const bool inActiveGesture = (activeGestures_.find (paramId) != activeGestures_.end());
+
+        if (singleShot && ! inActiveGesture)
+            param->beginChangeGesture();
+
+        param->setValueNotifyingHost (norm);
+        lastUiSetMs_[paramId] = juce::Time::getMillisecondCounter();
+
+        if (singleShot && ! inActiveGesture)
+            param->endChangeGesture();
+    }
+}
+
+void HeliotMotiflabEditor::endParameterGesture (const juce::String& paramId)
+{
+    const auto it = activeGestures_.find (paramId);
+    if (it != activeGestures_.end())
+    {
+        if (auto* param = processorRef_.getAPVTS().getParameter (paramId))
+            param->endChangeGesture();
+        activeGestures_.erase (it);
+        lastUiSetMs_[paramId] = juce::Time::getMillisecondCounter();
+    }
+}
+
+juce::var HeliotMotiflabEditor::buildStatePayload() const
+{
+    const auto nowMs = juce::Time::getMillisecondCounter();
+    auto* obj = new juce::DynamicObject();
+    auto* paramsObj = new juce::DynamicObject();
+
+    for (auto* p : processorRef_.getParameters())
+    {
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+        {
+            const bool dragging = (activeGestures_.find (rp->paramID) != activeGestures_.end());
+            const auto itMs = lastUiSetMs_.find (rp->paramID);
+            const bool coolingDown = (itMs != lastUiSetMs_.end())
+                                  && ((nowMs - itMs->second) < kAntiBounceWindowMs);
+
+            if (! dragging && ! coolingDown)
+                paramsObj->setProperty (rp->paramID, rp->convertFrom0to1 (rp->getValue()));
+        }
+    }
+
+    obj->setProperty ("params", juce::var (paramsObj));
+    obj->setProperty ("bpm", processorRef_.getHostBpm());
+    obj->setProperty ("playing", processorRef_.isHostPlaying());
+    obj->setProperty ("ppq", processorRef_.getHostPpq());
+    return juce::var (obj);
+}
+
 void HeliotMotiflabEditor::timerCallback()
 {
-    if (! webView_)
+    if (webView_ == nullptr)
         return;
 
     const double bpm = processorRef_.getHostBpm();
@@ -240,33 +402,23 @@ void HeliotMotiflabEditor::timerCallback()
     {
         lastSentBpm_ = bpm;
         lastSentPlaying_ = playing;
-        auto obj = std::make_unique<juce::DynamicObject>();
-        obj->setProperty ("bpm", bpm);
-        obj->setProperty ("playing", playing);
-        obj->setProperty ("ppq", processorRef_.getHostPpq());
-        webView_->emitEventIfBrowserIsVisible ("hostTransport", juce::var (obj.release()));
+        webView_->emitEventIfBrowserIsVisible ("hostTransport", buildStatePayload());
     }
 }
 
 std::optional<juce::WebBrowserComponent::Resource> HeliotMotiflabEditor::serveResource (const juce::String& url)
 {
-    juce::String path = url.fromFirstOccurrenceOf (juce::WebBrowserComponent::getResourceProviderRoot(), false, false);
-    if (path.isEmpty() || path == "/")
-        path = "/index.html";
-    if (! path.startsWithChar ('/'))
-        path = "/" + path;
-    path = path.upToFirstOccurrenceOf ("?", false, false).upToFirstOccurrenceOf ("#", false, false);
+    const auto rootPrefix = juce::WebBrowserComponent::getResourceProviderRoot();
+    juce::String raw = url.startsWith (rootPrefix)
+        ? url.substring (rootPrefix.length())
+        : url;
 
-    int size = 0;
-    if (const auto* data = findBinaryResource (path, size); data != nullptr && size > 0)
-    {
-        return juce::WebBrowserComponent::Resource {
-            toByteVector (data, size),
-            getMimeTypeForPath (path).toStdString()
-        };
-    }
+    const auto normalized = normalizeResourcePath (raw);
+    const auto filename = normalized.fromLastOccurrenceOf ("/", false, false);
+    if (filename.isEmpty())
+        return std::nullopt;
 
-    return std::nullopt;
+    return findBinaryResourceByFilename (filename, getMimeTypeForPath (filename));
 }
 
 juce::File HeliotMotiflabEditor::writeTempMidiFile (const juce::String& base64Bytes, const juce::String& filename)
