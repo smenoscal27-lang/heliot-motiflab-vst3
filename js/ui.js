@@ -10,7 +10,8 @@ import {
     undo,
     redo,
     readStorage,
-    writeStorage
+    writeStorage,
+    saveSessionSnapshot
 } from './state.js';
 import {
     NOTES,
@@ -291,9 +292,10 @@ function regenerateLocal(saveHist = true) {
     state.baseMelody = baseMelody;
     state.selectedNoteIds = [];
     syncDerivedLayersState();
+    saveSessionSnapshot();
 }
 
-function syncDerivedLayersState() {
+export function syncDerivedLayersState() {
     const srcChords = state.baseChords.length === state.chords.length ? state.baseChords : state.chords;
     const { harmonyNotes, effectiveChords } = buildDerivedLayers(state.melody, srcChords, state, nextUid);
     state.derivedHarmony = harmonyNotes;
@@ -324,6 +326,7 @@ function syncBaseFromActive() {
         densityTier: 0
     }));
     syncDerivedLayersState();
+    saveSessionSnapshot();
 }
 
 function applyKnobExpressionToUI() {
@@ -332,13 +335,14 @@ function applyKnobExpressionToUI() {
     state.chords = chords;
     state.melody = melody;
     syncDerivedLayersState();
+    saveSessionSnapshot();
     const validIds = new Set(melody.map(n => n.id));
     state.selectedNoteIds = (state.selectedNoteIds || []).filter(id => validIds.has(id));
     renderPianoRoll();
     renderVelocity();
 }
 
-function syncControlsFromState() {
+export function syncControlsFromState() {
     el('key-select').value = state.key;
     el('scale-select').value = state.scale;
     el('vibe-select').value = state.vibe;
@@ -364,6 +368,7 @@ function syncControlsFromState() {
 }
 
 function downloadMidiFile() {
+    saveSessionSnapshot();
     const data = buildMidiBytes({
         bpm: state.bpm,
         chords: state.chords,
@@ -402,6 +407,7 @@ function uint8ToBase64(bytes) {
 }
 
 function buildDragMidiPayload() {
+    saveSessionSnapshot();
     const bytes = buildMidiBytes({
         bpm: state.bpm,
         chords: state.chords,

@@ -7,7 +7,8 @@ export const STORAGE_KEYS = {
     PRESET: 'heliot_saved_preset',
     LANG: 'heliot_lang',
     KEYBINDS: 'heliot_keybinds',
-    UI_PREFS: 'heliot_ui_prefs'
+    UI_PREFS: 'heliot_ui_prefs',
+    SESSION: 'heliot_active_session'
 };
 
 export const DEFAULT_KEYBINDS = {
@@ -140,6 +141,75 @@ export function readStorage(key) {
 export function writeStorage(key, value) {
     try {
         localStorage.setItem(key, value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function saveSessionSnapshot() {
+    if (!state.chords?.length && !state.melody?.length) return;
+    try {
+        const payload = {
+            version: 1,
+            key: state.key,
+            scale: state.scale,
+            vibe: state.vibe,
+            sound: state.sound,
+            structure: state.structure,
+            sectionMode: state.sectionMode,
+            bpm: state.bpm,
+            barCount: state.barCount,
+            progIndex: state.progIndex,
+            tone: state.tone,
+            humanize: state.humanize,
+            density: state.density,
+            space: state.space,
+            halfTime: Boolean(state.halfTime),
+            rhythmPreset: state.rhythmPreset || '',
+            layers: state.layers ? { ...state.layers } : undefined,
+            chordsLocked: Boolean(state.chordsLocked),
+            customChords: Array.isArray(state.customChords) ? [...state.customChords] : null,
+            chords: state.chords,
+            melody: state.melody,
+            baseChords: state.baseChords,
+            baseMelody: state.baseMelody
+        };
+        writeStorage(STORAGE_KEYS.SESSION, JSON.stringify(payload));
+    } catch {
+        // Ignore serialization/storage errors
+    }
+}
+
+export function loadSessionSnapshot() {
+    const raw = readStorage(STORAGE_KEYS.SESSION);
+    if (!raw) return false;
+    try {
+        const s = JSON.parse(raw);
+        if (!s || !Array.isArray(s.chords) || !s.chords.length || !Array.isArray(s.melody)) {
+            return false;
+        }
+        const keys = ['key', 'scale', 'vibe', 'sound', 'structure', 'sectionMode', 'bpm', 'barCount', 'progIndex', 'tone', 'humanize', 'density', 'space', 'rhythmPreset'];
+        keys.forEach(k => {
+            if (s[k] !== undefined && s[k] !== null) state[k] = s[k];
+        });
+        state.halfTime = Boolean(s.halfTime);
+        if (s.layers && typeof s.layers === 'object') {
+            state.layers = { ...state.layers, ...s.layers };
+        }
+        state.chordsLocked = Boolean(s.chordsLocked);
+        state.customChords = Array.isArray(s.customChords) ? [...s.customChords] : null;
+        state.chords = s.chords;
+        state.melody = s.melody;
+        state.baseChords = Array.isArray(s.baseChords) && s.baseChords.length ? s.baseChords : s.chords;
+        state.baseMelody = Array.isArray(s.baseMelody) && s.baseMelody.length ? s.baseMelody : s.melody;
+        state.selectedNoteIds = [];
+
+        // Keep UID counter strictly above restored note IDs to avoid collisions
+        let maxId = uidCounter;
+        for (const n of state.melody) if (typeof n?.id === 'number' && n.id >= maxId) maxId = n.id + 1;
+        for (const n of state.baseMelody) if (typeof n?.id === 'number' && n.id >= maxId) maxId = n.id + 1;
+        uidCounter = maxId;
         return true;
     } catch {
         return false;
